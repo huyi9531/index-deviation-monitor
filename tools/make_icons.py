@@ -20,32 +20,37 @@ OUT = ROOT / "cf" / "public" / "icons"
 # 深色底是为了和 App 本体（纯黑深色）一致；水银用体温色阶里的蓝→橙，是语义不是装饰。
 SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{size}" height="{size}">
   <defs>
-    <linearGradient id="mercury" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#5B9CF8"/>
-      <stop offset="0.55" stop-color="#8FB6CC"/>
+    <!-- 用户坐标系渐变：管子与球共用一套映射，交界处才不会出现硬边 -->
+    <linearGradient id="mercury" gradientUnits="userSpaceOnUse" x1="0" y1="404" x2="0" y2="190">
+      <stop offset="0" stop-color="#4E8FE8"/>
+      <stop offset="0.45" stop-color="#8FB6CC"/>
       <stop offset="1" stop-color="#FF8A5B"/>
     </linearGradient>
-    <clipPath id="tube">
-      <rect x="240" y="118" width="32" height="252" rx="16"/>
-    </clipPath>
+    <clipPath id="tube"><rect x="236" y="96" width="40" height="250" rx="20"/></clipPath>
   </defs>
   <rect width="512" height="512" fill="{bg}"/>
-  <g transform="translate(256 256) scale({scale}) translate(-256 -256)">
-    <rect x="240" y="118" width="32" height="252" rx="16" fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.30)" stroke-width="6"/>
-    <rect x="246" y="222" width="20" height="190" fill="url(#mercury)" clip-path="url(#tube)"/>
-    <circle cx="256" cy="368" r="46" fill="rgba(255,255,255,.10)" stroke="rgba(255,255,255,.30)" stroke-width="6"/>
-    <circle cx="256" cy="368" r="38" fill="url(#mercury)"/>
-    <g stroke="rgba(255,255,255,.42)" stroke-width="7" stroke-linecap="round">
-      <path d="M300 168h30"/><path d="M300 226h30"/><path d="M300 284h30"/>
+  <g transform="translate(256 256) scale({scale}) translate(-256 -247)">
+    <!-- 玻璃管 -->
+    <rect x="236" y="96" width="40" height="250" rx="20" fill="rgba(255,255,255,.09)"
+          stroke="rgba(255,255,255,.30)" stroke-width="6"/>
+    <!-- 水银：从球里一路填到液面，被管裁掉溢出部分 -->
+    <rect x="241" y="190" width="30" height="210" fill="url(#mercury)" clip-path="url(#tube)"/>
+    <!-- 球 -->
+    <circle cx="256" cy="360" r="41" fill="rgba(255,255,255,.09)"
+            stroke="rgba(255,255,255,.30)" stroke-width="6"/>
+    <circle cx="256" cy="360" r="35" fill="url(#mercury)"/>
+    <!-- 刻度 -->
+    <g stroke="rgba(255,255,255,.40)" stroke-width="7" stroke-linecap="round">
+      <path d="M292 150h30"/><path d="M292 210h30"/><path d="M292 270h30"/>
     </g>
   </g>
 </svg>"""
 
 TARGETS = [
-    ("icon-512.png", 512, 1.0, "#0E1116"),
-    ("icon-192.png", 192, 1.0, "#0E1116"),
-    ("apple-touch-icon.png", 180, 1.0, "#0E1116"),
-    ("maskable-512.png", 512, 0.62, "#0E1116"),
+    ("icon-512.png", 512, 1.18, "#0E1116"),
+    ("icon-192.png", 192, 1.18, "#0E1116"),
+    ("apple-touch-icon.png", 180, 1.18, "#0E1116"),
+    ("maskable-512.png", 512, 1.0, "#0E1116"),
 ]
 
 
