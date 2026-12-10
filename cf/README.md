@@ -2,7 +2,7 @@
 
 每天北京时间 08:00 自动抓 27 个指数、重算读数、写 KV；页面是静态资源，从 `/api/data` 读快照。回测每周一重跑一次。
 
-线上地址：<https://devmon.mhtm9531.workers.dev>
+线上地址：<https://devmon.aiconductor.top>（备用 <https://devmon.mhtm9531.workers.dev>）
 
 ## 架构
 
@@ -50,15 +50,15 @@ npx wrangler deploy
 ```bash
 npx wrangler tail                      # 实时日志
 npx wrangler deployments list          # 版本历史
-curl "https://devmon.mhtm9531.workers.dev/api/refresh?key=$(cut -d= -f2 .refresh-key.txt)"
-curl "https://devmon.mhtm9531.workers.dev/api/refresh?key=...&full=1"   # 强制完整回测
+curl "https://devmon.aiconductor.top/api/refresh?key=$(cut -d= -f2 .refresh-key.txt)"
+curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完整回测
 ```
 
 `.refresh-key.txt` 存手动刷新口令，已在 `.gitignore` 里，不要提交。
 
 ## 已知限制
 
-- **workers.dev 在国内不稳定**，手机上大概率要代理。要日常看得顺，绑自己的域名（域名需托管在 Cloudflare）。
+- **workers.dev 在国内不稳定**。本项目已绑 `devmon.aiconductor.top`（域名在 Cloudflare 同账号下，走 `routes` + `custom_domain = true` 自动签发证书）。换域名时改 `wrangler.toml` 的 routes 再 deploy，证书约 1 分钟生效。
 - **回调地址是第三方的非官方接口**（新浪、腾讯、Yahoo），没有 SLA。接口参数变了会静默失败——`refresh()` 里 `live < 60%` 就拒绝覆盖快照，页面上会把 failed 的指数列出来。
 - **`performance.now()` 在 Worker 里恒返回 0**（Cloudflare 冻结了精度），所以拿不到真实 CPU 时间，只能用「跑通没跑通」判断。
 - **首次部署前必须灌一次 snapshot**，否则 `/api/data` 返回 503，页面显示「读取失败」。等第一次 cron 也可以，但要等到第二天。

@@ -5,7 +5,7 @@
 两种用法：
 
 - **本地版**：双击 `refresh.bat`，抓数 + 回测 + 重新生成 `dashboard.html`，约 40 秒。
-- **云端版**：<https://devmon.mhtm9531.workers.dev>，每天北京时间 08:00 自动刷新，打开即最新，手机可用（国内需代理或绑自定义域名）。代码在 `cf/`，架构与运维见 `cf/README.md`。
+- **云端版**：<https://devmon.aiconductor.top>，每天北京时间 08:00 自动刷新，打开即最新，手机可用（国内需代理或绑自定义域名）。代码在 `cf/`，架构与运维见 `cf/README.md`。
 
 ---
 
