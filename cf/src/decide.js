@@ -4,6 +4,8 @@
 // v2：只返回枚举与数字（kind / via / 证据组），中文句子由页面渲染。
 // 理由：同一份数据要出列表、sheet、桌面表三种视图，句子长度不同；改一句话不该重写 KV 快照。
 
+export const TREND_MIN_TEMP = 45; // 与 cf/src/backtest.js、src/backtest.py 一致
+
 export const GRADE_ZH = {
   strong: "有依据",
   weak: "弱",
@@ -84,10 +86,10 @@ export function decide(row) {
   if (!row.investable) return out("ref", "none");
   if (!Number.isFinite(t)) return out("na", "none");
 
-  // 破位：收盘在 MA200 之下（bias200 < 0）。只在体温 > 25 时才当卖出信号——
-  // 极冷区的破位是最强买点，在那里减仓就是砍在底部。
+  // 破位：收盘在 MA200 之下（bias200 < 0）。只在体温 ≥45 时才当卖出信号——
+  // 25–45 档 6 个 A 股指数没有一致结构，45–70 档才一致为负（胜率 9–39%）。
   const broken = Number.isFinite(bias200) && bias200 < 0;
-  if (broken && t > 25 && t < 85 && (trendG === "strong" || trendG === "weak")) {
+  if (broken && t >= TREND_MIN_TEMP && t < 85 && (trendG === "strong" || trendG === "weak")) {
     if (trendG === "strong" && t >= 45) return out("trim2", "trend", evidence(trend, base));
     return out("trim1", "trend", evidence(trend, base));
   }
@@ -130,7 +132,7 @@ export function decide(row) {
   }
 
   // 破位但这个市场历史上破位后还涨（美股/日本/上证）：给结论，不给减仓
-  if (broken && t > 25) return out("hold", "break-none", evidence(trend, base));
+  if (broken && t >= TREND_MIN_TEMP) return out("hold", "break-none", evidence(trend, base));
 
   return out("neutral", "none", { dd: Number.isFinite(dd) ? dd : null });
 }

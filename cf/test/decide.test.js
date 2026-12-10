@@ -112,8 +112,9 @@ const TREND_CASES = [
   ["破位·偏凉·强依据 → trim2", trendRow({ temp: 55 }), "trim2"],
   ["破位·偏凉·弱依据 → trim1", trendRow({ temp: 55, grades: { ...trendRow().grades, trend: "weak" } }), "trim1"],
   ["破位·无依据 → 不移仓", trendRow({ temp: 55, grades: { ...trendRow().grades, trend: "none" } }), "hold"],
-  ["破位·偏冷·强依据 → trim1", trendRow({ temp: 30 }), "trim1"],
-  ["破位·体温 26 → trim1", trendRow({ temp: 26 }), "trim1"],
+  ["破位·体温 37（中证500 现况）→ 不触发", trendRow({ temp: 37 }), "neutral"],
+  ["破位·体温 44 → 不触发", trendRow({ temp: 44 }), "neutral"],
+  ["破位·体温 45 → trim2", trendRow({ temp: 45 }), "trim2"],
   // 极冷区的破位是最强买点，必须回到买入链
   ["破位·极冷 → 走买入链", trendRow({ temp: 20, grades: { cold: "strong", hot: "none", dd10: "none", trend: "strong" } }), "buy1"],
   ["站上 MA200 → 不触发", trendRow({ temp: 55, bias200: 3.0 }), "neutral"],

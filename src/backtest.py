@@ -43,6 +43,7 @@ MIN_GAP = 60              # 事件去重间隔（交易日）
 HORIZONS = (20, 60, 250)
 TREND_MA = 200            # 破位信号用的均线
 TREND_CONFIRM = 3         # 连续几日收在均线下方才算破位，过滤单日假阳线
+TREND_MIN_TEMP = 45.0     # 破位只在体温 ≥45（中性及以上）时算卖信号
 VOL_WINDOW = 60           # 仓位上限用的波动窗口
 
 # 体温档位（0-100）
@@ -188,7 +189,7 @@ def calibrate(idx: IndexDef) -> dict:
     for i in range(TREND_CONFIRM - 1, n):
         if below[i - TREND_CONFIRM + 1 : i + 1].all():
             broken[i] = True
-    sell_zone = broken & np.isfinite(temp) & (temp > 25.0)
+    sell_zone = broken & np.isfinite(temp) & (temp >= TREND_MIN_TEMP) & (temp < 85.0)
     trend_group = _run_group(close, fwd, _event_starts(sell_zone), int(sell_zone.sum()))
     # 回撤法与分位法在同一市场高度冗余：A 股/港股/韩国里 51–66% 的回撤事件
     # 落在冷区前后一年内（同一轮下跌的两种刻度）。只有当分位法在本市场不可用时，
@@ -214,8 +215,11 @@ def calibrate(idx: IndexDef) -> dict:
             if d_win >= 3 or edge >= 8:
                 return "weak"
             return "none"
-        if edge > 0:
-            return "none"  # 卖出点之后一年中位收益还更高，就不是卖出信号
+        med = grp["fwd250"]["med"]
+        # 减仓的理由是「这一年大概率亏钱」：中位还是正收益、或比基准还高，都不构成卖出信号。
+        # 罗素 2000 就是被这条挡掉的——它各档破位后一年中位都是正收益。
+        if edge > 0 or not np.isfinite(med) or med >= 0:
+            return "none"
         if edge <= -10 or d_win <= -15:
             return "strong"
         if edge <= -3 or d_win <= -8:

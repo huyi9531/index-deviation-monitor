@@ -49,6 +49,9 @@ CASES = [
     ("破位·偏凉·有依据 → 减 1/3", _stat(55.0, -9.0, "none", "none", "none", trend="strong")),
     ("破位·偏凉·弱依据 → 减 1/5", _stat(55.0, -9.0, "none", "none", "none", trend="weak")),
     ("破位·偏凉·无依据 → 不减", _stat(55.0, -9.0, "none", "none", "none", trend="none")),
+    ("破位·体温 37（中证500 现况）→ 不触发", _stat(37.0, -28.1, "strong", "weak", "none", trend="strong")),
+    ("破位·体温 44 → 不触发", _stat(44.0, -20.0, "none", "none", "none", trend="strong")),
+    ("破位·体温 45 → 触发", _stat(45.0, -20.0, "none", "none", "none", trend="strong")),
     # 极冷区的破位是最强买点（创业板 +20.9%/70%、恒生科技 +33%/100%），不能当卖出信号
     ("破位·极冷·有依据 → 仍走买入链", _stat(20.0, -30.0, "strong", "none", "none", trend="strong")),
     ("破位·极冷·弱依据 → 仍走买入链", _stat(9.3, -47.3, "weak", "none", "weak", trend="strong")),
@@ -119,11 +122,16 @@ def test_payload_shape_from_real_calibration():
     assert row["bucket"] in {"extreme_cold", "cold", "mild_cold", "neutral", "mild_hot", "hot", "extreme_hot", "na"}
     assert row["action"]["kind"] in {"buy0", "buy1", "buy2", "observe", "hold", "sell1", "sell2",
                                      "neutral", "ref", "na", "trim1", "trim2"}
+    assert row["grade"]["sell"] in {"strong", "weak", "none", "insufficient"}
+    # 减仓类动作必须挂卖档，不能挂买档
+    if row["action"]["kind"] in {"trim1", "trim2", "sell1", "sell2"}:
+        assert row["grade"]["sell"] != "insufficient"
     assert row["vol60"] is None or 0 < row["vol60"] < 200
     assert row["pos_cap"] is None or 1 <= row["pos_cap"] <= 100
 
-    # 恒生科技：短历史，破位档位是人工抬到 weak（universe 里 override），不是回测算出来的
-    assert payload["details"]["HSTECH"]["grades"]["trend"] == "none", "恒生科技破位后一年 +68%，不能给卖信号"
+    # 恒生科技：体温 ≥45 的破位只剩 3 次、一年后中位 +61.6%，给不出卖信号
+    assert payload["details"]["HSTECH"]["grades"]["trend"] in {"none", "insufficient"}, \
+        "恒生科技破位后一年 +61.6%，不能给卖信号"
     assert payload["details"]["HSTECH"]["trend"]["events"] >= 1
     assert payload["details"]["HSTECH"]["vol60"] > 30, "恒生科技 60 日年化波动应 >30"
     assert payload["details"]["HSTECH"]["pos_cap"] <= 66
@@ -140,8 +148,9 @@ TREND_EXPECT = [
     ("破位·偏凉·强依据", _stat(55.0, -9.0, "none", "none", "none", trend="strong"), "trim2", "trend"),
     ("破位·偏凉·弱依据", _stat(55.0, -9.0, "none", "none", "none", trend="weak"), "trim1", "trend"),
     ("破位·偏凉·无依据", _stat(55.0, -9.0, "none", "none", "none", trend="none"), "hold", "break-none"),
-    ("破位·偏凉·强依据(30)", _stat(30.0, -25.0, "none", "none", "none", trend="strong"), "trim1", "trend"),
-    ("破位·体温 26", _stat(26.0, -25.0, "none", "none", "none", trend="strong"), "trim1", "trend"),
+    ("破位·体温 44（不触发）", _stat(44.0, -20.0, "none", "none", "none", trend="strong"), "neutral", "none"),
+    ("破位·体温 37（中证500 现况）", _stat(37.0, -28.1, "strong", "weak", "none", trend="strong"), "neutral", "none"),
+    ("破位·体温 45（触发）", _stat(45.0, -20.0, "none", "none", "none", trend="strong"), "trim2", "trend"),
     ("破位·体温 25（不触发）", _stat(25.0, -25.0, "strong", "none", "none", trend="strong"), "buy1", "temp"),
     ("破位·极冷强依据(20)", _stat(20.0, -30.0, "strong", "none", "none", trend="strong"), "buy1", "temp"),
     ("破位·极冷弱依据(9.3)", _stat(9.3, -47.3, "weak", "none", "weak", trend="strong"), "buy2", "temp"),

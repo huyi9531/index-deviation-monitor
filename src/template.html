@@ -479,8 +479,11 @@ function filtered() {
 
 function rowHTML(r) {
   const a = r.action, g = r.grade, t = r.temp;
-  const gcls = g.buy === "strong" ? "s" : g.buy === "weak" ? "w" : "";
-  const gtxt = (g.buy === "strong" || g.buy === "weak") ? GRADE_ZH[g.buy] : "";
+  // chip 必须描述这条动作自己的依据：买动作挂买档，卖动作挂卖档。
+  // 曾经一律挂买档，结果「破位 · 减仓 1/5」旁边写着「有依据」，读起来像减仓有依据。
+  const side = SELL.includes(a.kind) ? g.sell : g.buy;
+  const gcls = side === "strong" ? "s" : side === "weak" ? "w" : "";
+  const gtxt = (side === "strong" || side === "weak") ? GRADE_ZH[side] : "";
   return `<button class="row" data-id="${esc(r.id)}">
     <span class="main">
       <span class="nm">${esc(r.name)}</span>

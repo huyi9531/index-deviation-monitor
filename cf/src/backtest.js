@@ -22,6 +22,7 @@ export const MIN_GAP = 60;
 export const HORIZONS = [20, 60, 250];
 export const TREND_MA = 200;
 export const TREND_CONFIRM = 3;
+export const TREND_MIN_TEMP = 45;
 export const VOL_WINDOW = 60;
 
 export const BUCKETS = [
@@ -110,7 +111,8 @@ function grade(grp, e, direction, baseWin) {
     if (dWin >= 3 || e >= 8) return "weak";
     return "none";
   }
-  if (e > 0) return "none"; // 卖出点之后一年中位收益还更高，就不是卖出信号
+  // 减仓的理由是「这一年大概率亏钱」：中位还是正收益、或比基准还高，都不构成卖出信号。
+  if (e > 0 || !Number.isFinite(grp.fwd250.med) || grp.fwd250.med >= 0) return "none";
   if (e <= -10 || dWin <= -15) return "strong";
   if (e <= -3 || dWin <= -8) return "weak";
   return "none";
@@ -161,7 +163,7 @@ export function calibrate(def, dates, closes) {
     broken[i] = all && below[i];
   }
   // 只统计「体温 > 25」的破位：极冷区的破位是最强买点，算进卖出信号会得出反向结论
-  const sellZone = broken.map((b, i) => b && Number.isFinite(temp[i]) && temp[i] > 25);
+  const sellZone = broken.map((b, i) => b && Number.isFinite(temp[i]) && temp[i] >= TREND_MIN_TEMP && temp[i] < 85);
   const trendGroup = runGroup(close, fwd, eventStarts(sellZone), sellZone.filter(Boolean).length);
 
   const baseWin = base[250].win;

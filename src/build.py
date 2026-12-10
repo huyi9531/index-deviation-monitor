@@ -114,6 +114,7 @@ def group(g: dict) -> dict:
 
 
 VOL_TARGET = 20.0   # 仓位上限 = VOL_TARGET / 60 日年化波动，封顶 100%
+TREND_MIN_TEMP = 45.0  # 与 src/backtest.py 一致：破位只在体温 ≥45 时算卖信号
 
 
 def pos_cap(vol60):
@@ -171,10 +172,10 @@ def decide(row: dict) -> dict:
         return out("na", "none")
 
     # 破位：收盘在 MA200 之下（bias200 < 0）。
-    # 只在体温 > 25 时才当卖出信号：极冷区的破位是最强买点（创业板 +20.9%/胜率 70%、
-    # 上证 +12.3%/100%、恒生科技 +33%/100%），在那里减仓就是砍在底部。
+    # 只在体温 ≥45 时才当卖出信号：25–45 档 6 个 A 股指数没有一致结构（−7.6 ~ +11.7pp），
+    # 45–70 档才一致为负（胜率 9–39%）。极冷区的破位更是最强买点（创业板 +20.9%/70%）。
     broken = bias200 is not None and bias200 < 0
-    if broken and t > 25 and t < 85 and trend_g in ("strong", "weak"):
+    if broken and t >= TREND_MIN_TEMP and t < 85 and trend_g in ("strong", "weak"):
         if trend_g == "strong" and t >= 45:
             return out("trim2", "trend", _ev(trend, base))
         return out("trim1", "trend", _ev(trend, base))
@@ -205,8 +206,8 @@ def decide(row: dict) -> dict:
     if t >= 70 and hot_g in ("strong", "weak"):
         return out("hold", "warm", _ev(zones["hot"], base))
 
-    # 破位但这个市场历史上破位后还涨（美股/日本/上证）：给结论，不给减仓
-    if broken and t > 25:
+    # 破位但这个市场历史上破位后还涨（美股/日本）：给结论，不给减仓
+    if broken and t >= TREND_MIN_TEMP:
         return out("hold", "break-none", _ev(trend, base))
 
     return out("neutral", "none", {"dd": dd if dd is not None else None})
