@@ -733,6 +733,15 @@ function setupInstall() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (standalone) return;
+  // 浅色模式下浏览器自己画白状态栏，跟着色是系统行为，先说清楚，别让人以为是页面坏了
+  const lightMode = matchMedia("(prefers-color-scheme: light)").matches;
+  if (lightMode && !deferredPrompt && !localStorage.getItem("light-hint")) {
+    $("#installText").textContent = "顶上那条白条是浏览器的状态栏；装到桌面，或把系统切深色，才会和页面对齐";
+    btn.textContent = "知道了";
+    btn.onclick = () => { localStorage.setItem("light-hint", "1"); box.classList.add("hide"); };
+    box.classList.remove("hide");
+    return;
+  }
   if (deferredPrompt) {
     $("#installText").textContent = "装到桌面，每天点一次";
     btn.textContent = "安装";
