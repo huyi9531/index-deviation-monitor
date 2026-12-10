@@ -178,7 +178,7 @@ def run(browser, url, live):
         def get(path):
             req = urllib.request.Request(base + path, headers={"User-Agent": IOS_UA})
             with urllib.request.urlopen(req, timeout=30) as r:
-                return r.status, dict(r.headers), r.read()
+                return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
 
         try:
             st, hdr, body = get("/manifest.webmanifest")
