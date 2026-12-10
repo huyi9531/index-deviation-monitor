@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "指数体温 · 全球指数偏离度监控",
+  "short_name": "指数体温",
+  "description": "27 个主要指数放在同一把尺子上：体温、距 3 年高点回撤、按回测校准后的动作。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/?src=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
