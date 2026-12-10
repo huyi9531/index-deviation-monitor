@@ -41,7 +41,9 @@ KV 单键 `snapshot:v1`：每日保留旧的 `zones/verdict`，只换 `latest`�
 - **改页面样式**：改 `src/build.py` 的 HTML 模板 → 跑 `build.py` 生成 `dashboard.html` → 跑 `cf/build-page.py` 生成 `cf/public/index.html` → `cd cf && npx wrangler deploy`。**漏了 build-page 这一步，线上还是旧页面。**
 - **模板是 Python f-string**：CSS 与 JS 里的每个 `{` `}` 都要双写 `{{` `}}`，漏一个就整页渲染失败。
 - **加一个指数**：两边 `universe` 同时加，填 `validFrom`；港股类记得配 `fallback`。
+- **改体温窗口**：窗口不是 `indicators` 里的参数，而在两边 `backtest` 的 `RANK_WINDOW_MAX`（1250 ≈ 5 年）/ `RANK_WINDOW_MIN`（500），`rankWindow()` 还会按 `n*0.5` 自适应收缩。改窗口等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
 - **改档位阈值**：两边 `backtest` 的 `BUCKETS` / zones 条件一起改，并在两边测试里补边界断言。
+- **改完指标后的收尾**：本地跑 `src/backtest.py` + `src/build.py` 重建页面；云端 deploy 后必须调一次 `/api/refresh?full=1` 强制重算，否则要等到下周一。
 - **改动作文案**：两边 `decide` 一起改，保持「加码只对新增资金有意义」这个限定，别退回「定投金额 ×2」。
 
 ## 最短验证闭环
