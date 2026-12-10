@@ -57,7 +57,7 @@ curl "https://devmon.aiconductor.top/api/refresh?key=$(cut -d= -f2 .refresh-key.
 curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完整回测
 ```
 
-`.refresh-key.txt` 存手动刷新口令，已在 `.gitignore` 里，不要提交。
+`.refresh-key.txt` 存手动刷新口令，格式固定为 `REFRESH_KEY=<口令>` 一行（上面两条命令的 `cut -d= -f2` 依赖这个格式）。已在 `.gitignore` 里，不要提交。丢了就 `npx wrangler secret put REFRESH_KEY` 重设一个，旧口令立即失效。
 
 ## 已知限制
 
