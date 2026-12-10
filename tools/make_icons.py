@@ -26,22 +26,22 @@ SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{s
       <stop offset="0.45" stop-color="#8FB6CC"/>
       <stop offset="1" stop-color="#FF8A5B"/>
     </linearGradient>
-    <clipPath id="tube"><rect x="236" y="96" width="40" height="250" rx="20"/></clipPath>
+    <clipPath id="tube"><rect x="230" y="96" width="52" height="250" rx="26"/></clipPath>
   </defs>
   <rect width="512" height="512" fill="{bg}"/>
-  <g transform="translate(256 256) scale({scale}) translate(-256 -247)">
+  <g transform="translate(256 256) scale({scale}) translate(-256 -250)">
     <!-- 玻璃管 -->
-    <rect x="236" y="96" width="40" height="250" rx="20" fill="rgba(255,255,255,.09)"
+    <rect x="230" y="96" width="52" height="250" rx="26" fill="rgba(255,255,255,.09)"
           stroke="rgba(255,255,255,.30)" stroke-width="6"/>
     <!-- 水银：从球里一路填到液面，被管裁掉溢出部分 -->
-    <rect x="241" y="190" width="30" height="210" fill="url(#mercury)" clip-path="url(#tube)"/>
+    <rect x="236" y="190" width="40" height="210" fill="url(#mercury)" clip-path="url(#tube)"/>
     <!-- 球 -->
-    <circle cx="256" cy="360" r="41" fill="rgba(255,255,255,.09)"
+    <circle cx="256" cy="360" r="47" fill="#24262B"
             stroke="rgba(255,255,255,.30)" stroke-width="6"/>
-    <circle cx="256" cy="360" r="35" fill="url(#mercury)"/>
+    <circle cx="256" cy="360" r="40" fill="url(#mercury)"/>
     <!-- 刻度 -->
     <g stroke="rgba(255,255,255,.40)" stroke-width="7" stroke-linecap="round">
-      <path d="M292 150h30"/><path d="M292 210h30"/><path d="M292 270h30"/>
+      <path d="M300 150h30"/><path d="M300 210h30"/><path d="M300 270h30"/>
     </g>
   </g>
 </svg>"""
