@@ -48,7 +48,7 @@ KV 两处：`snapshot:v2`（digest，列表用）+ `inst:v2:<id>`×27（单只�
   模板是普通 HTML，四个标记由两侧填：`<!--SUB-->`、`<!--PAYLOAD-->`、`/*PAYLOAD_BOOT*/`、`<!--REFRESH_NOTE-->`。标记缺失时 `build-page.py` 直接报错，不会再出现「模板改了线上没变」。
 - **改数据形状**：`cf/src/index.js` 的 `digestRow()` / `instrument()` 与 `src/build.py` 的同名函数一起改，跑 `pytest tests/test_build.py`（它会真的调 node 跑 JS 版 `decide()` 对比，两边漂移会红）。
 - **改体温窗口**：窗口不在 `indicators`，在两边 `backtest` 的 `RANK_WINDOW_MAX/MIN`（1250/500，另按 `n*0.5` 收缩）。改它等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
-- **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/template.html` 的 description 与说明段各一处「16 个」、两份 README、本文件第 1 行）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。**只加可投标的**：没有对应场内 ETF 或可投指数基金的市场不入池（欧洲/新兴/台股已因此移出）。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
+- **加 / 删一个指数**：两边 `universe` 同时改 → 补写死的计数（搜「个主要指数 / 个指数放在 / 个可投指数」这类**描述池子大小**的短语，当前 6 处：`src/template.html` 两处、`tests/test_build.py` 一行、`docs/mobile-pwa.md`、`README.md`、`cf/README.md`、本文件第 1 行）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。**别把历史实验数字一起改**：「25 个标的」「10 个指数没有一个达标」「26 个指数做破位回测」描述的是已完成的实验，改了就成伪造记录；同理 `docs/trend-signal.md`、`.agents/ledger.md` 里的旧计数不动。→ 其余：`data/calibration.json` 条目数跟着变；KV 里遗留的 `inst:v2:<id>` 不用清（digest 不含就不显示）。**只收可投标的**：没有对应场内 ETF 或可投指数基金的市场不入池（欧洲/新兴/台股已因此移出）。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
 - **改图标**：改 `tools/make_icons.py` 里的 SVG → 跑它重新生成 `cf/public/icons/` 四个尺寸 → **把 `cf/public/sw.js` 的 `VERSION` 加一** → deploy。图标标错了尺寸或 content-type，Chrome 的安装会失败但页面照常显示，属于静默错误。
 - **改仓位上限口径**：`VOL_TARGET`（本地 `src/build.py` 与云端 `cf/src/index.js`）两边同时改，目标波动一改，所有指数的上限都会变。
 - **改档位 / 阈值**：两边 `backtest` 的 `BUCKETS` 与 `_grade()` 一起改，并补边界断言。`_grade()` 的阈值是先验，调它去凑更好看的数字就是曲线拟合。
@@ -74,7 +74,9 @@ D:/software/Python/Python312/python.exe tools/check_page.py
 ```
 
 期望 `pass 27` + `23 passed`，页面验收 `9/9 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
-动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` 后调 `/api/refresh`，然后 `tools/check_page.py --live`。
+动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` → 调 `"/api/refresh?full=1&key=$(cut -d= -f2 .refresh-key.txt)"`（**必须带 `?key=`，直接 GET 是 403**；口令在 `cf/.refresh-key.txt`，格式与重设方法见 `cf/README.md` 运维段）→ `tools/check_page.py --live`。
+
+**动 `cf/` 下任何东西之前先读 `cf/README.md`**：部署、secret、KV 命令、路由、已知限制都在那里，本文件不重复。
 移动端形态、v2 数据契约、那张验收表的来源：`docs/mobile-pwa.md`。
 
 ## Agent 自主决策与复用约定
