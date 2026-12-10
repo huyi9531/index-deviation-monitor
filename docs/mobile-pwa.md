@@ -65,3 +65,9 @@ D:/software/Python/Python312/python.exe tools/check_page.py --live # 线上
 - 不加指数、不换数据源。
 - 不做浅色/深色切换开关：默认深色，token 两套都在，将来要切换改一行 `data-theme`。
 - 不做推送通知。
+
+## 已知坑
+
+- **Chrome 的「安装应用」依赖 Google 的 WebAPK 打包服务**。国内直连会一直卡在「仍在添加先前的网站」，图标永远不出现；挂梯子点一次就成，装完之后日常运行不再请求 Google。国产浏览器的「添加到桌面」只是快捷方式，不带 standalone，状态栏仍是浏览器的颜色。
+- **`theme-color` 只在 standalone（装成 App）时染状态栏**；普通标签页里状态栏归浏览器，它跟随的是浏览器/系统的深浅色，不是网页。
+- **`color-scheme: dark` 与 `theme-color` 是两条链路**：前者决定状态栏图标黑/白（普通标签页也生效），后者决定底色。只修一条会出现「白底深字」这种自洽但难看的状态。
