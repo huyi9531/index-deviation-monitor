@@ -1,13 +1,22 @@
 // Cloudflare Worker：每日抓数 → 算读数 → 写 KV；每周一额外重跑完整回测。
-// 页面是静态资源，只从 /api/data 读 KV，不做任何计算，所以访问不消耗 CPU。
+// 页面是静态资源，只从 /api/digest 与 /api/instrument 读 KV，不做任何计算，所以访问不消耗 CPU。
+//
+// v2：数据拆两层——列表用 digest（≈12KB），点开才取 instrument（≈4KB）。
+// 服务端只给数字与枚举，中文句子在页面里拼；改文案不必重写快照。
+//
+// 每日路径不跑 calibrate：直接沿用 KV 里上一份 instrument 的 base/zones/dd/grades，
+// 只把 chart 与最新读数换成今天的（口径见 AGENTS.md「每日/每周分工」）。
 
 import { UNIVERSE } from "./universe.js";
 import { fetchAll } from "./fetch.js";
 import { calibrate, latest, rankWindow, trim } from "./backtest.js";
 import { bucketOf, decide } from "./decide.js";
 
-const SNAPSHOT_KEY = "snapshot:v1";
-const CHART_BARS = 750;
+const SNAPSHOT_KEY = "snapshot:v2";
+const INST_PREFIX = "inst:v2:";
+const SCHEMA = 2;
+const CHART_BARS = 750; // 近 3 年
+const CHART_POINTS = 250; // 送给页面的点数
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -16,64 +25,151 @@ const json = (obj, status = 200) =>
   });
 
 const GRADE_RANK = { strong: 3, weak: 2, none: 1, insufficient: 0 };
+const round1 = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
 
-function normalizeChart(closes) {
-  const s = closes.slice(-CHART_BARS);
-  if (!s.length) return [];
-  const base = s[0];
-  return s.map(v => Math.round((v / base) * 10000) / 100);
+/** 均线在完整序列上算完再降采样：先降采样再算 MA200 会算错 */
+function sma(closes, n) {
+  const out = new Array(closes.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < closes.length; i++) {
+    sum += closes[i];
+    if (i >= n) sum -= closes[i - n];
+    if (i >= n - 1) out[i] = sum / n;
+  }
+  return out;
 }
 
-function makeRow(def, dates, closes, lat, stat) {
-  const base = stat.base;
-  const row = {
-    id: def.id,
-    name: def.name,
-    region: def.region,
-    currency: def.currency,
-    investable: def.investable,
-    note: def.note,
-    rows: stat.rows,
-    first: stat.first,
-    published: def.validFrom || stat.first,
-    rank_window: stat.rank_window,
-    latest: lat,
-    base,
-    buckets: stat.buckets,
-    zones: stat.zones,
-    dd_groups: stat.dd_groups,
-    verdict: {
-      ...stat.verdict,
-      base: undefined,
-    },
-    chart: normalizeChart(closes),
+export function chartSeries(closes) {
+  const n = closes.length;
+  const start = Math.max(0, n - CHART_BARS);
+  const base = closes[start];
+  const ma = sma(closes, 200);
+  const len = n - start;
+  const idx = [];
+  for (let i = 0; i < CHART_POINTS; i++) idx.push(start + Math.round((i * (len - 1)) / (CHART_POINTS - 1)));
+  return {
+    chart: idx.map(i => round1((closes[i] / base) * 100)),
+    ma200: idx.map(i => (ma[i] === null ? null : round1((ma[i] / base) * 100))),
   };
-  const v = row.verdict;
-  row.bucket = bucketOf(lat.temp)[0];
-  row.bucket_zh = bucketOf(lat.temp)[1];
-  row.buy_grade =
-    GRADE_RANK[v.cold_grade] >= GRADE_RANK[v.dd10_grade] ? v.cold_grade : v.dd10_grade;
-  row.action = decide(row);
-  return row;
 }
 
-/** 只保留少数几个字段交给页面，避免把整张 event study 表塞进 KV。 */
-function slimStat(stat) {
+function group(g) {
+  const f = g?.fwd250;
+  const has = f && f.n > 0;
+  return {
+    events: g?.events ?? 0,
+    med250: has ? round1(f.med) : null,
+    win250: has ? round1(f.win) : null,
+    dd250: round1(g?.dd250_med),
+  };
+}
+
+/** calibrate() 输出 → v2 的可复用统计块（也正好是 instrument 里存下来的那几项） */
+export function statFromCalibrate(stat) {
   return {
     rows: stat.rows,
     first: stat.first,
     rank_window: stat.rank_window,
-    base: stat.base,
-    buckets: stat.buckets,
-    zones: stat.zones,
-    dd_groups: stat.dd_groups,
-    verdict: stat.verdict,
+    base: {
+      n: stat.base["250"].n,
+      med: round1(stat.base["250"].med),
+      win: round1(stat.base["250"].win),
+    },
+    zones: { cold: group(stat.zones.cold_zone), hot: group(stat.zones.hot_zone) },
+    dd: { dd10: group(stat.dd_groups.dd10) },
+    grades: {
+      cold: stat.verdict.cold_grade,
+      hot: stat.verdict.hot_grade,
+      dd10: stat.verdict.dd10_grade,
+    },
+    short_history: !!stat.verdict.short_history,
+    cold_usable: stat.verdict.cold_usable !== false,
+  };
+}
+
+/** 沿用旧 instrument 的统计块，只换时间序列相关的三个字段 */
+function statFromInstrument(inst, dates, rw) {
+  return {
+    rows: dates.length,
+    first: dates[0],
+    rank_window: rw,
+    base: inst.base,
+    zones: inst.zones,
+    dd: inst.dd,
+    grades: inst.grades,
+    short_history: inst.short_history,
+    cold_usable: inst.cold_usable,
+  };
+}
+
+export function digestRow(def, lat, s) {
+  const hist = lat.temp_hist || [];
+  const action = decide({
+    investable: def.investable,
+    temp: lat.temp,
+    dd: lat.dd_3y,
+    grades: s.grades,
+    cold_usable: s.cold_usable,
+    zones: s.zones,
+    dd10: s.dd.dd10,
+    base: s.base,
+  });
+  return {
+    id: def.id,
+    name: def.name,
+    region: def.region,
+    cur: def.currency,
+    investable: def.investable,
+    note: def.note ?? null,
+    date: lat.date,
+    temp: round1(lat.temp),
+    dd_3y: round1(lat.dd_3y),
+    bias200: round1(lat.bias200),
+    chg5: hist.length >= 6 ? round1(hist[hist.length - 1] - hist[hist.length - 6]) : null,
+    bucket: bucketOf(lat.temp)[0],
+    action,
+    grade: {
+      buy: GRADE_RANK[s.grades.cold] >= GRADE_RANK[s.grades.dd10] ? s.grades.cold : s.grades.dd10,
+      sell: s.grades.hot,
+    },
+  };
+}
+
+export function instrument(def, closes, lat, s) {
+  const { chart, ma200 } = chartSeries(closes);
+  return {
+    schema: SCHEMA,
+    id: def.id,
+    name: def.name,
+    close: round1(lat.close),
+    published: def.validFrom || s.first,
+    first: s.first,
+    rows: s.rows,
+    rank_window: s.rank_window,
+    chart,
+    ma200,
+    base: s.base,
+    zones: s.zones,
+    dd: s.dd,
+    grades: s.grades,
+    short_history: s.short_history,
+    cold_usable: s.cold_usable,
+    pct_bias: round1(lat.pct_bias),
+    pct_price: round1(lat.pct_price),
   };
 }
 
 async function readSnapshot(env) {
   try {
     return await env.DEVMON_KV.get(SNAPSHOT_KEY, "json");
+  } catch {
+    return null;
+  }
+}
+
+async function readInstrument(env, id) {
+  try {
+    return await env.DEVMON_KV.get(INST_PREFIX + id, "json");
   } catch {
     return null;
   }
@@ -88,6 +184,7 @@ export async function refresh(env, { full = false } = {}) {
   const errors = failed.map(f => ({ id: f.id, error: String(f.error).slice(0, 160) }));
 
   const rows = [];
+  const writes = [];
   let fullRuns = 0;
 
   for (const def of UNIVERSE) {
@@ -95,6 +192,7 @@ export async function refresh(env, { full = false } = {}) {
     const old = prevById.get(def.id);
 
     if (!s) {
+      // 抓取失败：沿用上一份读数并标记 stale；inst 键保持不动
       if (old) rows.push({ ...old, stale: true });
       continue;
     }
@@ -107,31 +205,30 @@ export async function refresh(env, { full = false } = {}) {
     }
 
     const lat = latest(def, dates, closes);
-    let stat = old ? slimStat(old) : null;
-    // 首次部署（KV 空）、旧行没有回测统计、或每周一次的全量任务，才跑完整回测
-    if (full || !stat?.zones?.cold_zone) {
-      stat = slimStat(calibrate(def, dates, closes));
+    const rw = rankWindow(dates.length);
+
+    let stat = null;
+    if (full) {
+      stat = statFromCalibrate(calibrate(def, dates, closes));
       fullRuns++;
     } else {
-      stat.rows = dates.length;
-      stat.first = dates[0];
-      stat.rank_window = rankWindow(dates.length);
+      const prevInst = await readInstrument(env, def.id);
+      stat = prevInst ? statFromInstrument(prevInst, dates, rw) : statFromCalibrate(calibrate(def, dates, closes));
+      if (!prevInst) fullRuns++;
     }
 
-    rows.push(makeRow(def, dates, closes, lat, stat));
+    rows.push(digestRow(def, lat, stat));
+    writes.push([INST_PREFIX + def.id, instrument(def, closes, lat, stat)]);
   }
 
-  rows.sort((a, b) => {
-    const ta = Number.isFinite(a.latest?.temp) ? a.latest.temp : 999;
-    const tb = Number.isFinite(b.latest?.temp) ? b.latest.temp : 999;
-    return ta - tb;
-  });
+  rows.sort((a, b) => (a.temp ?? 999) - (b.temp ?? 999));
 
-  const dataDates = [...new Set(rows.map(r => r.latest?.date).filter(Boolean))].sort();
+  const dataDates = [...new Set(rows.map(r => r.date).filter(Boolean))].sort();
   const snapshot = {
+    schema: SCHEMA,
     generated_at: new Date().toISOString(),
-    data_dates: dataDates,
     backtest_at: fullRuns > 0 ? new Date().toISOString() : (prev?.backtest_at ?? null),
+    data_dates: dataDates,
     rows,
     errors,
   };
@@ -143,11 +240,14 @@ export async function refresh(env, { full = false } = {}) {
   }
 
   await env.DEVMON_KV.put(SNAPSHOT_KEY, JSON.stringify(snapshot));
+  for (const [key, value] of writes) await env.DEVMON_KV.put(key, JSON.stringify(value));
+
   return {
     ok: true,
     live,
     stale: rows.filter(r => r.stale).length,
     full_runs: fullRuns,
+    instruments_written: writes.length,
     errors,
     ms: Date.now() - t0,
     generated_at: snapshot.generated_at,
@@ -157,21 +257,30 @@ export async function refresh(env, { full = false } = {}) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const p = url.pathname;
 
-    if (url.pathname === "/api/data") {
+    if (p === "/api/digest" || p === "/api/data") {
       const snap = await readSnapshot(env);
       if (!snap) return json({ error: "no snapshot yet" }, 503);
-      return new Response(JSON.stringify(snap), {
-        headers: {
-          "content-type": "application/json; charset=utf-8",
-          // 快照每天只变一次，但缓存会让「手动刷新后看不到新数」变成困惑，
-          // 这点带宽不值得省，直接禁用
-          "cache-control": "no-store",
-        },
-      });
+      return json(snap);
     }
 
-    if (url.pathname === "/api/refresh") {
+    if (p === "/api/instrument") {
+      const id = url.searchParams.get("id");
+      if (!id) return json({ error: "missing id" }, 400);
+      const inst = await readInstrument(env, id);
+      if (!inst) return json({ error: "unknown id" }, 404);
+      return json(inst);
+    }
+
+    const m = p.match(/^\/api\/instrument\/([A-Za-z0-9._-]+)$/);
+    if (m) {
+      const inst = await readInstrument(env, m[1]);
+      if (!inst) return json({ error: "unknown id" }, 404);
+      return json(inst);
+    }
+
+    if (p === "/api/refresh") {
       if (!env.REFRESH_KEY || url.searchParams.get("key") !== env.REFRESH_KEY) {
         return new Response("forbidden", { status: 403 });
       }
@@ -180,7 +289,7 @@ export default {
       return json(out, out.ok ? 200 : 500);
     }
 
-    if (url.pathname === "/api/health") return json({ ok: true, ts: Date.now() });
+    if (p === "/api/health") return json({ ok: true, ts: Date.now() });
 
     return env.ASSETS.fetch(req);
   },
