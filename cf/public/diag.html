@@ -30,6 +30,9 @@ td:last-child{word-break:break-all;font-family:ui-monospace,Menlo,monospace}
 <h1>状态栏诊断</h1>
 <div class="sub">这个页面会把当前环境的几件事量出来，并且让状态栏每 3 秒在「黑 / 红」之间切一次。</div>
 
+<div class="big"><div class="k">⓪ 你在什么浏览器里（这一条最关键）</div>
+  <div class="v" id="uaShort" style="font-size:14px">—</div></div>
+
 <div class="big ok"><div class="k">① 状态栏现在应该是什么颜色</div>
   <div class="v" id="flash">黑（#000000）</div></div>
 
@@ -79,6 +82,37 @@ $("vp").textContent = `${innerWidth}×${innerHeight} / screen ${screen.width}×$
 $("sai").textContent = getComputedStyle(document.body).paddingTop;
 $("ua").textContent = navigator.userAgent;
 $("sw").textContent = navigator.serviceWorker && navigator.serviceWorker.controller ? "受控" : "未受控";
+
+// 把环境打回服务器，省得你截图
+function guessApp(ua) {
+  const m = [
+    [/MicroMessenger/i, "微信内置浏览器（装不了 PWA、不认 theme-color）"],
+    [/QQ\//i, "QQ 内置浏览器"],
+    [/AlipayClient/i, "支付宝内置浏览器"],
+    [/aweme|ByteLocale|BytedanceWebview/i, "抖音/头条内置浏览器"],
+    [/baiduboxapp/i, "百度 App 内置浏览器"],
+    [/Weibo/i, "微博内置浏览器"],
+    [/EdgA?\//i, "Edge"],
+    [/Firefox/i, "Firefox"],
+    [/SamsungBrowser/i, "三星浏览器"],
+    [/Chrome\//i, "Chrome / Chromium 内核"],
+    [/Safari/i, "Safari"],
+  ];
+  const hit = m.find(([re]) => re.test(ua));
+  return hit ? hit[1] : "未知";
+}
+$("uaShort").textContent = guessApp(navigator.userAgent);
+fetch("/api/echo", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    mode: hit, pcs, standalone: matchMedia("(display-mode: standalone)").matches,
+    colorScheme: getComputedStyle(document.documentElement).colorScheme,
+    theme: document.querySelector("meta[name=theme-color]").content,
+    viewport: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`,
+    app: guessApp(navigator.userAgent),
+  }),
+}).catch(() => {});
 
 fetch("/manifest.webmanifest").then(r => r.json()).then(m => {
   $("mth2").textContent = `${m.theme_color} · ${m.display}`;
