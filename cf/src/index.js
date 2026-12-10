@@ -53,6 +53,13 @@ export function chartSeries(closes) {
   };
 }
 
+/** 仓位上限 = 20% / 60 日年化波动，封顶 100%；与 src/build.py 的 pos_cap() 同算法。 */
+export const VOL_TARGET = 20;
+export function posCap(vol) {
+  if (!Number.isFinite(vol) || vol <= 0) return null;
+  return Math.max(1, Math.min(100, Math.round((VOL_TARGET / vol) * 100)));
+}
+
 function group(g) {
   const f = g?.fwd250;
   const has = f && f.n > 0;
@@ -77,13 +84,16 @@ export function statFromCalibrate(stat) {
     },
     zones: { cold: group(stat.zones.cold_zone), hot: group(stat.zones.hot_zone) },
     dd: { dd10: group(stat.dd_groups.dd10) },
+    trend: group(stat.trend_groups?.trend),
     grades: {
       cold: stat.verdict.cold_grade,
       hot: stat.verdict.hot_grade,
       dd10: stat.verdict.dd10_grade,
+      trend: stat.verdict.trend_grade ?? "insufficient",
     },
     short_history: !!stat.verdict.short_history,
     cold_usable: stat.verdict.cold_usable !== false,
+    trend_override: !!stat.verdict.trend_override,
   };
 }
 
@@ -96,9 +106,11 @@ function statFromInstrument(inst, dates, rw) {
     base: inst.base,
     zones: inst.zones,
     dd: inst.dd,
+    trend: inst.trend ?? null,
     grades: inst.grades,
     short_history: inst.short_history,
     cold_usable: inst.cold_usable,
+    trend_override: !!inst.trend_override,
   };
 }
 
@@ -108,12 +120,15 @@ export function digestRow(def, lat, s) {
     investable: def.investable,
     temp: lat.temp,
     dd: lat.dd_3y,
+    bias200: lat.bias200,
     grades: s.grades,
     cold_usable: s.cold_usable,
     zones: s.zones,
     dd10: s.dd.dd10,
+    trend: s.trend,
     base: s.base,
   });
+  const cap = posCap(lat.vol60);
   return {
     id: def.id,
     name: def.name,
@@ -128,9 +143,11 @@ export function digestRow(def, lat, s) {
     chg5: hist.length >= 6 ? round1(hist[hist.length - 1] - hist[hist.length - 6]) : null,
     bucket: bucketOf(lat.temp)[0],
     action,
+    vol60: round1(lat.vol60),
+    pos_cap: cap,
     grade: {
       buy: GRADE_RANK[s.grades.cold] >= GRADE_RANK[s.grades.dd10] ? s.grades.cold : s.grades.dd10,
-      sell: s.grades.hot,
+      sell: GRADE_RANK[s.grades.trend ?? "insufficient"] > GRADE_RANK[s.grades.hot] ? s.grades.trend : s.grades.hot,
     },
   };
 }
@@ -151,9 +168,13 @@ export function instrument(def, closes, lat, s) {
     base: s.base,
     zones: s.zones,
     dd: s.dd,
+    trend: s.trend,
     grades: s.grades,
     short_history: s.short_history,
+    trend_override: s.trend_override,
     cold_usable: s.cold_usable,
+    vol60: round1(lat.vol60),
+    pos_cap: posCap(lat.vol60),
     pct_bias: round1(lat.pct_bias),
     pct_price: round1(lat.pct_price),
   };

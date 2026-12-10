@@ -73,3 +73,29 @@ test("instrument 带 schema 与 250 点曲线，且能被 decide() 直接消费"
   });
   assert.equal(a.kind, "buy2");
 });
+
+test("posCap = 20 / 60 日波动，封顶 100%，与 Python 同算法", async () => {
+  const { posCap } = await import("../src/index.js");
+  assert.equal(posCap(40), 50);
+  assert.equal(posCap(20), 100);
+  assert.equal(posCap(18.1), 100);
+  assert.equal(posCap(52), 38);
+  assert.equal(posCap(NaN), null);
+  assert.equal(posCap(0), null);
+});
+
+test("statFromCalibrate 带出破位组与档位；旧 instrument 缺字段时不炸", () => {
+  const withTrend = {
+    ...stat,
+    trend_groups: { trend: { events: 16, fwd250: { n: 12, med: -13.1, win: 40 }, dd250_med: -22.1 } },
+    verdict: { ...stat.verdict, trend_grade: "weak", trend_n: 16, trend_override: false },
+  };
+  const s = statFromCalibrate(withTrend);
+  assert.equal(s.trend.events, 16);
+  assert.equal(s.trend.med250, -13.1);
+  assert.equal(s.grades.trend, "weak");
+
+  const legacy = statFromCalibrate(stat); // 没有 trend_groups（旧 KV）
+  assert.equal(legacy.grades.trend, "insufficient");
+  assert.equal(legacy.trend.events, 0);
+});

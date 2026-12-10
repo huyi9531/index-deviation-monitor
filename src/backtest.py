@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from indicators import bias_pct, drawdown_pct, forward_return, rolling_pct_rank  # noqa: E402
+from indicators import bias_pct, drawdown_pct, forward_return, rolling_pct_rank, sma  # noqa: E402
 from universe import UNIVERSE, IndexDef  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +41,9 @@ RANK_WINDOW_MAX = 1250    # 约 5 年
 RANK_WINDOW_MIN = 500     # 历史短的指数（恒生科技/科创50）自动收缩
 MIN_GAP = 60              # 事件去重间隔（交易日）
 HORIZONS = (20, 60, 250)
+TREND_MA = 200            # 破位信号用的均线
+TREND_CONFIRM = 3         # 连续几日收在均线下方才算破位，过滤单日假阳线
+VOL_WINDOW = 60           # 仓位上限用的波动窗口
 
 # 体温档位（0-100）
 BUCKETS = [
@@ -176,6 +179,17 @@ def calibrate(idx: IndexDef) -> dict:
         dd_groups[f"dd{int(abs(lvl))}"] = _run_group(close, fwd, _event_starts(mask), int(mask.sum()))
 
     cold_edge = _edge(zones["cold_zone"], base[250]["med"])
+    # 破位信号（卖）：连续 TREND_CONFIRM 日收在 MA200 下方。
+    # 只统计「体温 > 25」的部分——极冷区的破位是最强买点（创业板 +20.9%/胜率 70%、
+    # 上证 +12.3%/100%、恒生科技 +33%/100%），把那段算进卖出信号会得出反向结论。
+    ma200 = sma(close, TREND_MA)
+    below = np.isfinite(ma200) & (close < ma200)
+    broken = np.zeros(n, dtype=bool)
+    for i in range(TREND_CONFIRM - 1, n):
+        if below[i - TREND_CONFIRM + 1 : i + 1].all():
+            broken[i] = True
+    sell_zone = broken & np.isfinite(temp) & (temp > 25.0)
+    trend_group = _run_group(close, fwd, _event_starts(sell_zone), int(sell_zone.sum()))
     # 回撤法与分位法在同一市场高度冗余：A 股/港股/韩国里 51–66% 的回撤事件
     # 落在冷区前后一年内（同一轮下跌的两种刻度）。只有当分位法在本市场不可用时，
     # 回撤法才提供独立信息（美股/日本：冷区几乎不触发，重叠 0–19%）。
@@ -183,42 +197,50 @@ def calibrate(idx: IndexDef) -> dict:
     hot_edge = _edge(zones["hot_zone"], base[250]["med"])
     dd10_edge = _edge(dd_groups["dd10"], base[250]["med"])
     dd20_edge = _edge(dd_groups["dd20"], base[250]["med"])
+    trend_edge = _edge(trend_group, base[250]["med"])
 
-    def _grade(group_key: str, edge: float, direction: str) -> str:
+    def _grade(grp: dict, edge: float, direction: str, base_win: float) -> str:
         """strong / weak / none / insufficient——四档，不把「没验证」硬说成「有效」。
 
         阈值是事先定下的先验，不是拿回测拟合出来的；之后不再调，调了就是曲线拟合。
         买入看胜率提升（降低亏损概率），卖出看收益衰减（顶部收益变异）。
         """
-        grp = zones[group_key] if group_key in zones else dd_groups[group_key]
-        if grp["events"] < 4 or not np.isfinite(edge):
+        if grp.get("events", 0) < 4 or not np.isfinite(edge):
             return "insufficient"
-        d_win = grp["fwd250"]["win"] - base[250]["win"]
+        d_win = grp["fwd250"]["win"] - base_win
         if direction == "buy":
             if d_win >= 8 and edge >= 5:
                 return "strong"
             if d_win >= 3 or edge >= 8:
                 return "weak"
             return "none"
+        if edge > 0:
+            return "none"  # 卖出点之后一年中位收益还更高，就不是卖出信号
         if edge <= -10 or d_win <= -15:
             return "strong"
         if edge <= -3 or d_win <= -8:
             return "weak"
         return "none"
 
-    cold_grade = _grade("cold_zone", cold_edge, "buy")
-    hot_grade = _grade("hot_zone", hot_edge, "sell")
-    dd10_grade = _grade("dd10", dd10_edge, "buy")
-    dd20_grade = _grade("dd20", dd20_edge, "buy")
+    cold_grade = _grade(zones["cold_zone"], cold_edge, "buy", base[250]["win"])
+    hot_grade = _grade(zones["hot_zone"], hot_edge, "sell", base[250]["win"])
+    dd10_grade = _grade(dd_groups["dd10"], dd10_edge, "buy", base[250]["win"])
+    dd20_grade = _grade(dd_groups["dd20"], dd20_edge, "buy", base[250]["win"])
 
     # 历史不足 8 年（约 2000 个交易日）的指数，事件之间高度重叠、独立样本极少，
-    # 强信号一律降为弱：恒生科技 5 年、科创 50 7 年，都不该拿 6 次重叠事件说「胜率 100%」。
+    # 强信号一律降为 weak：恒生科技 5 年、科创 50 7 年，都不该拿 6 次重叠事件说「胜率 100%」。
     short_history = n < 2000
     if short_history:
         cold_grade = "weak" if cold_grade == "strong" else cold_grade
         hot_grade = "weak" if hot_grade == "strong" else hot_grade
         dd10_grade = "weak" if dd10_grade == "strong" else dd10_grade
         dd20_grade = "weak" if dd20_grade == "strong" else dd20_grade
+    trend_grade = _grade(trend_group, trend_edge, "sell", base[250]["win"])
+    if short_history:
+        trend_grade = "weak" if trend_grade == "strong" else trend_grade
+    # 人工覆盖（如恒生科技）——见 universe.py 的 trend_grade_override 注释
+    if idx.trend_grade_override:
+        trend_grade = idx.trend_grade_override
 
     # 单调性：档位序 vs 未来 250 日收益中位数（Spearman 秩相关）
     order = [nm for nm, _, _ in BUCKETS]
@@ -241,6 +263,8 @@ def calibrate(idx: IndexDef) -> dict:
         "pct_price": float(ind["pct_price"][last]),
         "temp": float(temp[last]),
         "dd_3y": float(dd3y[last]),
+        "vol60": float(np.std(np.diff(np.log(close[-(VOL_WINDOW + 1):]))) * np.sqrt(252) * 100.0)
+        if n > VOL_WINDOW else float("nan"),
         "dd_all": float(drawdown_pct(close, None)[last]),  # 窗口内（15 年）最深回撤，非指数全历史
         "temp_hist": [float(x) for x in temp[-30:]],
     }
@@ -262,6 +286,7 @@ def calibrate(idx: IndexDef) -> dict:
         "buckets": buckets,
         "zones": zones,
         "dd_groups": dd_groups,
+        "trend_groups": {"trend": trend_group},
         "verdict": {
             "cold_edge": cold_edge,
             "hot_edge": hot_edge,
@@ -278,6 +303,10 @@ def calibrate(idx: IndexDef) -> dict:
             "spearman_250": spearman,
             "short_history": short_history,
             "cold_usable": cold_usable,
+            "trend_edge": trend_edge,
+            "trend_grade": trend_grade,
+            "trend_n": trend_group["events"],
+            "trend_override": bool(idx.trend_grade_override),
         },
     }
 
@@ -295,7 +324,8 @@ def main() -> int:
                 f"cold {v['cold_grade']:12s} edge={v['cold_edge']:7.1f} n={v['cold_n']:3d} | "
                 f"hot {v['hot_grade']:12s} edge={v['hot_edge']:7.1f} n={v['hot_n']:3d} | "
                 f"dd10 {v['dd10_grade']:12s} edge={v['dd10_edge']:7.1f} n={v['dd10_n']:3d} | "
-                f"rho={v['spearman_250']:5.2f}"
+                f"trend {v['trend_grade']:12s} edge={v['trend_edge']:7.1f} n={v['trend_n']:3d} | "
+                f"vol60={res['latest']['vol60']:5.1f} rho={v['spearman_250']:5.2f}"
             )
         except Exception as e:  # noqa: BLE001
             print(f"FAIL {idx.id}: {type(e).__name__}: {e}", file=sys.stderr)

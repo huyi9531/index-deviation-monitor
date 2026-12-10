@@ -113,6 +113,26 @@ def group(g: dict) -> dict:
     }
 
 
+VOL_TARGET = 20.0   # 仓位上限 = VOL_TARGET / 60 日年化波动，封顶 100%
+
+
+def pos_cap(vol60):
+    """波动决定上限，不决定时点：波动越高，单市场仓位上限越低。
+
+    回测（15 年、月度调仓、换手 0.1–0.7 次/年）：20% 目标波动把上证的最大回撤
+    从 −48.5% 降到 −36.4%、创业板从 −68.7% 降到 −55.0%，年化基本不变。
+    """
+    if vol60 is None:
+        return None
+    try:
+        v = float(vol60)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(v) or v <= 0:
+        return None
+    return max(1, min(100, round(VOL_TARGET / v * 100)))
+
+
 # ---------------------------------------------------------------- decide
 # 与 cf/src/decide.js 一一对应：只给枚举与数字，中文句子在模板里拼。
 
@@ -130,10 +150,13 @@ def _ev(grp: dict | None, base: dict) -> dict:
 def decide(row: dict) -> dict:
     t = row["temp"]
     dd = row["dd"]
+    bias200 = row.get("bias200")
     g = row["grades"]
     cold_g, hot_g, dd_g = g["cold"], g["hot"], g["dd10"]
+    trend_g = g.get("trend", "insufficient")
     cold_usable = row.get("cold_usable", True)
     zones, dd10, base = row["zones"], row["dd10"], row["base"]
+    trend = row.get("trend") or {}
 
     def out(kind, via, extra=None):
         d = {"kind": kind, "via": via, "dd": None, "n": None, "med": None, "win": None,
@@ -146,6 +169,15 @@ def decide(row: dict) -> dict:
         return out("ref", "none")
     if t is None or t != t:
         return out("na", "none")
+
+    # 破位：收盘在 MA200 之下（bias200 < 0）。
+    # 只在体温 > 25 时才当卖出信号：极冷区的破位是最强买点（创业板 +20.9%/胜率 70%、
+    # 上证 +12.3%/100%、恒生科技 +33%/100%），在那里减仓就是砍在底部。
+    broken = bias200 is not None and bias200 < 0
+    if broken and t > 25 and t < 85 and trend_g in ("strong", "weak"):
+        if trend_g == "strong" and t >= 45:
+            return out("trim2", "trend", _ev(trend, base))
+        return out("trim1", "trend", _ev(trend, base))
 
     if t <= 10 and cold_g in ("strong", "weak"):
         return out("buy2", "temp", _ev(zones["cold"], base))
@@ -173,6 +205,10 @@ def decide(row: dict) -> dict:
     if t >= 70 and hot_g in ("strong", "weak"):
         return out("hold", "warm", _ev(zones["hot"], base))
 
+    # 破位但这个市场历史上破位后还涨（美股/日本/上证）：给结论，不给减仓
+    if broken and t > 25:
+        return out("hold", "break-none", _ev(trend, base))
+
     return out("neutral", "none", {"dd": dd if dd is not None else None})
 
 
@@ -185,20 +221,26 @@ def build_payload(cal: list[dict]) -> dict:
         v = r["verdict"]
         zones = {"cold": group(r["zones"]["cold_zone"]), "hot": group(r["zones"]["hot_zone"])}
         dd10 = group(r["dd_groups"]["dd10"])
+        trend = group((r.get("trend_groups") or {}).get("trend"))
         base = {
             "n": r["base"]["250"]["n"],
             "med": round1(r["base"]["250"]["med"]),
             "win": round1(r["base"]["250"]["win"]),
         }
-        grades = {"cold": v["cold_grade"], "hot": v["hot_grade"], "dd10": v["dd10_grade"]}
+        grades = {"cold": v["cold_grade"], "hot": v["hot_grade"], "dd10": v["dd10_grade"],
+                  "trend": v.get("trend_grade", "insufficient")}
+        vol60 = round1(latest.get("vol60"))
+        cap = pos_cap(vol60)
         stat = {
             "investable": r["investable"],
             "temp": latest["temp"],
             "dd": latest["dd_3y"],
+            "bias200": latest.get("bias200"),
             "grades": grades,
             "cold_usable": v.get("cold_usable", True),
             "zones": zones,
             "dd10": dd10,
+            "trend": trend,
             "base": base,
         }
         action = decide(stat)
@@ -217,9 +259,11 @@ def build_payload(cal: list[dict]) -> dict:
             "chg5": round1(hist[-1] - hist[-6]) if len(hist) >= 6 else None,
             "bucket": bucket_of(latest["temp"]),
             "action": action,
+            "vol60": vol60,
+            "pos_cap": cap,
             "grade": {
                 "buy": grades["cold"] if GRADE_RANK[grades["cold"]] >= GRADE_RANK[grades["dd10"]] else grades["dd10"],
-                "sell": grades["hot"],
+                "sell": max((grades["hot"], grades["trend"]), key=lambda k: GRADE_RANK[k]),
             },
         })
         closes = load_closes(r["id"])
@@ -236,9 +280,13 @@ def build_payload(cal: list[dict]) -> dict:
             "base": base,
             "zones": zones,
             "dd": {"dd10": dd10},
+            "trend": trend,
             "grades": grades,
             "short_history": bool(v.get("short_history")),
+            "trend_override": bool(v.get("trend_override")),
             "cold_usable": v.get("cold_usable", True),
+            "vol60": vol60,
+            "pos_cap": cap,
             "pct_bias": round1(latest["pct_bias"]),
             "pct_price": round1(latest["pct_price"]),
         }
@@ -293,7 +341,7 @@ def main() -> int:
 
     rows = payload["rows"]
     buy = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("buy0", "buy1", "buy2"))
-    sell = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("sell1", "sell2"))
+    sell = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("sell1", "sell2", "trim1", "trim2"))
     print(f"wrote {out}  ({out.stat().st_size/1024:.0f} KB, {len(rows)} rows)")
     print(f"buy={buy} sell={sell}")
     return 0

@@ -75,11 +75,22 @@ export function decide(row) {
   const coldG = row.grades?.cold;
   const hotG = row.grades?.hot;
   const ddG = row.grades?.dd10;
+  const trendG = row.grades?.trend ?? "insufficient";
   const coldUsable = row.cold_usable !== false;
   const base = row.base;
+  const trend = row.trend ?? null;
+  const bias200 = row.bias200;
 
   if (!row.investable) return out("ref", "none");
   if (!Number.isFinite(t)) return out("na", "none");
+
+  // 破位：收盘在 MA200 之下（bias200 < 0）。只在体温 > 25 时才当卖出信号——
+  // 极冷区的破位是最强买点，在那里减仓就是砍在底部。
+  const broken = Number.isFinite(bias200) && bias200 < 0;
+  if (broken && t > 25 && t < 85 && (trendG === "strong" || trendG === "weak")) {
+    if (trendG === "strong" && t >= 45) return out("trim2", "trend", evidence(trend, base));
+    return out("trim1", "trend", evidence(trend, base));
+  }
 
   if (t <= 10 && (coldG === "strong" || coldG === "weak")) {
     return out("buy2", "temp", evidence(row.zones.cold, base));
@@ -117,6 +128,9 @@ export function decide(row) {
   if (t >= 70 && (hotG === "strong" || hotG === "weak")) {
     return out("hold", "warm", evidence(row.zones.hot, base));
   }
+
+  // 破位但这个市场历史上破位后还涨（美股/日本/上证）：给结论，不给减仓
+  if (broken && t > 25) return out("hold", "break-none", evidence(trend, base));
 
   return out("neutral", "none", { dd: Number.isFinite(dd) ? dd : null });
 }

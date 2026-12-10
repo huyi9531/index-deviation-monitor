@@ -16,6 +16,8 @@ export const UNIVERSE = [
   { id: "sh000688", name: "科创50", region: "中国", currency: "CNY", source: "sina", code: "sh000688", note: "2020-07 发布", validFrom: "2020-07-23" },
   // 香港
   { id: "HSI", name: "恒生指数", region: "中国香港", currency: "HKD", source: "tencent", code: "hkHSI", fallback: { source: "yahoo", code: "^HSI" } },
+  // 这里可以加 trendGradeOverride: "weak" 人工抬档，但恒生科技当前的实测是反的：
+  // 破位 + 体温 >25 之后一年中位 +68%（n=5），减仓等于砍在反弹前。要抬先看 docs/trend-signal.md。
   { id: "HSTECH", name: "恒生科技", region: "中国香港", currency: "HKD", source: "tencent", code: "hkHSTECH", note: "2020-07 起，历史仅 5 年", fallback: { source: "yahoo", code: "^HSTECH" } },
   // 美国
   { id: "GSPC", name: "标普500", region: "美国", currency: "USD", source: "yahoo", code: "^GSPC" },
