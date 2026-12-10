@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000" id="tc">
+<title>状态栏诊断</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#000;color:#fff;
+  font:400 15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 30px)}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:#8B8F98;font-size:12.5px;margin-bottom:18px}
+.big{border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#1C1C1E}
+.big .k{font-size:11.5px;color:#8B8F98;letter-spacing:.04em}
+.big .v{font-size:17px;font-weight:600;margin-top:4px;word-break:break-all}
+.big.ok .v{color:#3ED598}
+.big.warn .v{color:#E8B04A}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+td{padding:7px 0;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}
+td:first-child{color:#8B8F98;width:42%}
+td:last-child{word-break:break-all;font-family:ui-monospace,Menlo,monospace}
+.note{margin-top:16px;font-size:12px;color:#8B8F98;line-height:1.7}
+#flash{font-size:13px;color:#fff}
+</style>
+</head>
+<body>
+<h1>状态栏诊断</h1>
+<div class="sub">这个页面会把当前环境的几件事量出来，并且让状态栏每 3 秒在「黑 / 红」之间切一次。</div>
+
+<div class="big ok"><div class="k">① 状态栏现在应该是什么颜色</div>
+  <div class="v" id="flash">黑（#000000）</div></div>
+
+<div class="big"><div class="k">② 运行方式（决定谁管状态栏）</div>
+  <div class="v" id="mode">—</div></div>
+
+<div class="big"><div class="k">③ 系统 / 浏览器是不是深色</div>
+  <div class="v" id="scheme">—</div></div>
+
+<table>
+  <tr><td>display-mode</td><td id="dm">—</td></tr>
+  <tr><td>standalone</td><td id="sa">—</td></tr>
+  <tr><td>navigator.standalone</td><td id="nsa">—</td></tr>
+  <tr><td>prefers-color-scheme</td><td id="pcs">—</td></tr>
+  <tr><td>页面 color-scheme</td><td id="cs">—</td></tr>
+  <tr><td>meta theme-color</td><td id="mth">—</td></tr>
+  <tr><td>当前 theme-color</td><td id="cth">—</td></tr>
+  <tr><td>manifest theme_color</td><td id="mth2">—</td></tr>
+  <tr><td>线上 HTML 含 color-scheme</td><td id="build">—</td></tr>
+  <tr><td>safe-area-inset-top</td><td id="sai">—</td></tr>
+  <tr><td>视口 / 屏幕</td><td id="vp">—</td></tr>
+  <tr><td>Service Worker</td><td id="sw">—</td></tr>
+  <tr><td>User-Agent</td><td id="ua">—</td></tr>
+</table>
+
+<div class="note">怎么看：<b>盯住最上面那条状态栏 6 秒</b>。它变红 → 这个浏览器认 theme-color，我们设成黑色就能生效；一直是白/灰 → 这一层不归网页管（多半是 App 内置浏览器，或者你手机开着浅色模式）。</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const modes = ["browser","standalone","minimal-ui","fullscreen","window-controls-overlay"];
+const hit = modes.find(m => matchMedia(`(display-mode: ${m})`).matches) || "browser";
+$("dm").textContent = modes.map(m => `${m}:${matchMedia(`(display-mode: ${m})`).matches}`).join("  ");
+$("sa").textContent = matchMedia("(display-mode: standalone)").matches ? "true" : "false";
+$("nsa").textContent = String(navigator.standalone ?? "n/a");
+$("mode").textContent = hit === "browser"
+  ? "浏览器标签页（浏览器自己管状态栏）"
+  : `${hit}（装成了 App，manifest 管状态栏）`;
+
+const pcs = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+$("pcs").textContent = pcs;
+$("scheme").textContent = pcs === "dark" ? "深色（跟页面一致）" : "浅色（这条状态栏会按浅色画）";
+$("scheme").parentElement.className = "big " + (pcs === "dark" ? "ok" : "warn");
+
+$("cs").textContent = getComputedStyle(document.documentElement).colorScheme;
+$("mth").textContent = document.querySelector('meta[name=theme-color]').content;
+$("vp").textContent = `${innerWidth}×${innerHeight} / screen ${screen.width}×${screen.height}`;
+$("sai").textContent = getComputedStyle(document.body).paddingTop;
+$("ua").textContent = navigator.userAgent;
+$("sw").textContent = navigator.serviceWorker && navigator.serviceWorker.controller ? "受控" : "未受控";
+
+fetch("/manifest.webmanifest").then(r => r.json()).then(m => {
+  $("mth2").textContent = `${m.theme_color} · ${m.display}`;
+}).catch(e => { $("mth2").textContent = "读取失败 " + e.message; });
+
+fetch("/?diag=1").then(r => r.text()).then(t => {
+  $("build").textContent = t.includes('name="color-scheme"') ? "是（新版 HTML）" : "否（拿到的是旧缓存）";
+  $("build").parentElement.lastElementChild.style.color = t.includes('name="color-scheme"') ? "#3ED598" : "#FF6B61";
+}).catch(e => { $("build").textContent = "读取失败 " + e.message; });
+
+// 关键测试：3 秒一轮，状态栏黑 ↔ 红
+let red = false;
+setInterval(() => {
+  red = !red;
+  const c = red ? "#FF3B30" : "#000000";
+  $("tc").setAttribute("content", c);
+  $("cth").textContent = c;
+  $("flash").textContent = red ? "红（#FF3B30）" : "黑（#000000）";
+  $("flash").style.color = red ? "#FF6B61" : "#fff";
+}, 3000);
+$("cth").textContent = "#000000";
+</script>
+</body>
+</html>
