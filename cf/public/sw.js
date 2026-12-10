@@ -8,7 +8,7 @@
  *
  * 发版：改 VERSION，旧的缓存在 activate 时清掉。
  */
-const VERSION = "v3-2026-12-10";
+const VERSION = "v4-2026-12-10";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", event => {

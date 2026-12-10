@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <title>指数体温 · 全球指数偏离度监控</title>
 <meta name="theme-color" content="#000000">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,6 +19,7 @@
 <style>
 /* ---------- tokens：A 系统深色（默认） ---------- */
 :root{
+  color-scheme: dark;
   --bg:#000; --card:#1C1C1E; --s2:#2C2C2E; --s3:#3A3A3C;
   --ink:#FFFFFF; --ink2:#B9BCC4; --ink3:#8B8F98;
   --line:rgba(255,255,255,.13); --line2:rgba(255,255,255,.075);
@@ -52,7 +55,7 @@
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;background:#000}
 body{
   margin:0;background:var(--bg);color:var(--ink);
   font:400 1.0625rem/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Segoe UI","Microsoft YaHei",sans-serif;

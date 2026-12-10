@@ -159,6 +159,16 @@ def run(browser, url, live):
     ok6 = all(r >= 4.5 for _, r in worst)
     check("6 深色对比度 ≥4.5:1", ok6, "；".join(f"{k} {v}" for k, v in worst))
 
+    # 6b. 深色声明：缺 color-scheme，安卓状态栏会按浅色画（白底深字）
+    scheme = page.evaluate("""() => ({
+      css: getComputedStyle(document.documentElement).colorScheme,
+      meta: (document.querySelector('meta[name=color-scheme]') || {}).content || null,
+      theme: (document.querySelector('meta[name=theme-color]') || {}).content || null,
+    })""")
+    check("6b 声明了深色 color-scheme（状态栏/手势条跟随）",
+          scheme["css"] == "dark" and scheme["meta"] == "dark" and scheme["theme"] == "#000000",
+          f"css={scheme['css']} meta={scheme['meta']} theme-color={scheme['theme']}")
+
     # 7. 桌面回归：1440 宽仍是七列表格
     page.set_viewport_size({"width": 1440, "height": 900})
     page.wait_for_timeout(400)
