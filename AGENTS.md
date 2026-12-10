@@ -37,7 +37,7 @@
 ## 每日 / 每周分工（云端）
 
 `cron 0 0 * * *`（UTC 00:00 = 北京 08:00），周一 `scheduled()` 传 `full: true`。每日只算 `latest()`（O(n)），每周才跑 `calibrate()`（两个 1250 窗滚动分位，27 个指数约 2.7 亿次比较）——**别把 `calibrate` 挪进每日路径**。
-KV 单键 `snapshot:v1`：每日沿用旧的 `zones/verdict` 只换 `latest`，页脚用 `backtest_at` 标回测日期，不假装每天重算。
+KV 两处：`snapshot:v2`（digest，列表用）+ `inst:v2:<id>`×27（单只详情）。每日只换 `latest` 与 chart，统计块沿用上一份 instrument；页脚用 `backtest_at` 标回测日期，不假装每天重算。
 
 ## 常见改动怎么做
 
@@ -45,7 +45,8 @@ KV 单键 `snapshot:v1`：每日沿用旧的 `zones/verdict` 只换 `latest`，�
   模板是普通 HTML，四个标记由两侧填：`<!--SUB-->`、`<!--PAYLOAD-->`、`/*PAYLOAD_BOOT*/`、`<!--REFRESH_NOTE-->`。标记缺失时 `build-page.py` 直接报错，不会再出现「模板改了线上没变」。
 - **改数据形状**：`cf/src/index.js` 的 `digestRow()` / `instrument()` 与 `src/build.py` 的同名函数一起改，跑 `pytest tests/test_build.py`（它会真的调 node 跑 JS 版 `decide()` 对比，两边漂移会红）。
 - **改体温窗口**：窗口不在 `indicators`，在两边 `backtest` 的 `RANK_WINDOW_MAX/MIN`（1250/500，另按 `n*0.5` 收缩）。改它等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
-- **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/build.py` 页面文案、两份 README 的「27 个」）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
+- **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/template.html` 的 description 与说明段各一处「27 个」、两份 README）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
+- **改图标**：改 `tools/make_icons.py` 里的 SVG → 跑它重新生成 `cf/public/icons/` 四个尺寸 → **把 `cf/public/sw.js` 的 `VERSION` 加一** → deploy。图标标错了尺寸或 content-type，Chrome 的安装会失败但页面照常显示，属于静默错误。
 - **改档位 / 阈值**：两边 `backtest` 的 `BUCKETS` 与 `_grade()` 一起改，并补边界断言。`_grade()` 的阈值是先验，调它去凑更好看的数字就是曲线拟合。
 - **改动作文案**：句子在 `src/template.html` 的 `actionLabel/actionWhy/actionHint` 里，不在服务端——改文案不用刷 KV。改完仍然只有「加码只对新增资金有意义」这一种口径，别退回「定投金额 ×2」。
 - **收尾**：本地跑 `backtest.py` + `build.py` 重建页面 → 部署后调 `/api/refresh?full=1` 强制重算，否则要等下周一。
@@ -57,6 +58,7 @@ KV 单键 `snapshot:v1`：每日沿用旧的 `zones/verdict` 只换 `latest`，�
 - 云端 `live < 60%` 时拒绝写 KV，页面顶部标红沿用旧数据的指数——别「优化」成无条件写入。
 - `/api/digest` 与 `/api/instrument` 都必须 `no-store`、页面请求带时间戳；离线由 Service Worker 自己缓存（带 `x-from-cache: 1`），别在 HTTP 层加 `max-age`。
 - **每日路径不跑 `calibrate`**：沿用的是 KV 里上一份 instrument 的 base/zones/dd/grades。这意味着 instrument 的统计块是「事实来源」之一，删字段会连带打掉每日路径的判定输入。
+- **改了外壳资源（图标、CSS 里的静态资源）必须升 `sw.js` 的 `VERSION`**：导航是网络优先，页面会自动更新；但图标/静态资源走缓存优先，不升版本，装过的用户会一直看到旧图标，而且看不出来是缓存问题。
 - 本机 `python3` 是 Microsoft Store 空壳桩，用 `D:/software/Python/Python312/python.exe`；Yahoo 抓数先走 `127.0.0.1:7897` 代理再退回直连。
 
 ## 最短验证闭环
@@ -67,8 +69,9 @@ D:/software/Python/Python312/python.exe src/build.py && D:/software/Python/Pytho
 D:/software/Python/Python312/python.exe tools/check_page.py
 ```
 
-期望 `pass 26` + `22 passed`，页面验收 `8/8 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
+期望 `pass 26` + `22 passed`，页面验收 `9/9 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
 动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` 后调 `/api/refresh`，然后 `tools/check_page.py --live`。
+移动端形态、v2 数据契约、那张验收表的来源：`docs/mobile-pwa.md`。
 
 ## Agent 自主决策与复用约定
 
