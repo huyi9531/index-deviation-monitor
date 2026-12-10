@@ -1,6 +1,6 @@
 # Cloudflare Workers 版
 
-每天北京时间 08:00 自动抓 27 个指数、重算读数、写 KV；页面是静态资源（PWA），从 `/api/digest` 读列表、点开一行再取 `/api/instrument`。回测每周一重跑一次。
+每天北京时间 08:00 自动抓 16 个指数、重算读数、写 KV；页面是静态资源（PWA），从 `/api/digest` 读列表、点开一行再取 `/api/instrument`。回测每周一重跑一次。
 
 线上地址：<https://devmon.aiconductor.top>（备用 <https://devmon.mhtm9531.workers.dev>）
 
@@ -9,11 +9,11 @@
 ```
 Cron  0 0 * * *   (UTC 00:00 = 北京 08:00)
   └─ scheduled() → refresh({ full: 周一是 true })
-       ├─ fetchAll()      27 个源并发抓，单源最多重试 3 次
+       ├─ fetchAll()      16 个源并发抓，单源最多重试 3 次
        ├─ trim()          裁到最近 3780 根；validFrom 之前是回算数据，剔除
        ├─ latest()        每日路径：只算最新一天，O(n)
        ├─ calibrate()     每周路径：完整 event study
-       └─ KV["snapshot:v2"] + KV["inst:v2:<id>"] ×27
+       └─ KV["snapshot:v2"] + KV["inst:v2:<id>"] ×16
 
 GET /                    → public/index.html（静态资源，不消耗 CPU）
 GET /manifest.webmanifest → PWA 清单（_headers 指定 content-type）
@@ -24,7 +24,7 @@ GET /api/refresh          → 手动触发，需要 ?key=<REFRESH_KEY>
 GET /api/health           → 存活检查
 ```
 
-**为什么每日和每周分开**：`calibrate()` 要算两个 1250 窗口的滚动分位，是 O(n×window)；27 个指数约 2.7 亿次比较。每日只算最新一天是 O(n+window)，几毫秒。分开之后每日任务的 CPU 可以忽略，每周一次的完整回测即使慢也不影响日常。
+**为什么每日和每周分开**：`calibrate()` 要算两个 1250 窗口的滚动分位，是 O(n×window)；16 个指数约 1.6 亿次比较。每日只算最新一天是 O(n+window)，几毫秒。分开之后每日任务的 CPU 可以忽略，每周一次的完整回测即使慢也不影响日常。
 
 ## 数据源
 
@@ -65,7 +65,7 @@ curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完�
 - **回调地址是第三方的非官方接口**（新浪、腾讯、Yahoo），没有 SLA。接口参数变了会静默失败——`refresh()` 里 `live < 60%` 就拒绝覆盖快照，页面上会把 failed 的指数列出来。
 - **`performance.now()` 在 Worker 里恒返回 0**（Cloudflare 冻结了精度），所以拿不到真实 CPU 时间，只能用「跑通没跑通」判断。
 - **首次部署前必须灌一次快照**，否则 `/api/digest` 返回 503，页面显示「读取失败」。最省事的做法是部署后立刻调一次 `/api/refresh?key=…&full=1`。
-- **`/api/instrument` 依赖每日写入的 27 个 `inst:v2:<id>`**：每日路径靠读它们来复用回测统计块，别手动删 KV 里的 inst 键。
+- **`/api/instrument` 依赖每日写入的 16 个 `inst:v2:<id>`**：每日路径靠读它们来复用回测统计块，别手动删 KV 里的 inst 键。
 - **KV 最终一致**：写入后全球边缘节点可能还有几秒旧值，不影响日更场景。
 - **`inst:v2` 里新增了 `vol60` / `pos_cap`**（2026-12-10），由每日 `latest()` 直接算出，不依赖回测。
   旧快照缺这两个字段时页面把仓位上限显示为「—」，不会报错。

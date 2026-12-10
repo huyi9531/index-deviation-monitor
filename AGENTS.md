@@ -2,7 +2,7 @@
 
 > 优先级：用户当轮明确指令 > 本文档 > 全局 AGENTS.md；文档间冲突以更具体者为准，仍无法裁决时停下说明，不自行选择。
 
-27 个主要指数（含 VIX 情绪参考，可投 26 个）放在同一把尺子上：体温、距 3 年高点回撤、按回测校准后的动作。线上 <https://devmon.aiconductor.top>，本地双击 `refresh.bat` 重建 `dashboard.html`。
+16 个主要指数（含 VIX 情绪参考，可投 15 个）放在同一把尺子上：体温、距 3 年高点回撤、按回测校准后的动作。池子只争可投市场：中国（沪/深/港）、美国、日本、韩国。线上 <https://devmon.aiconductor.top>，本地双击 `refresh.bat` 重建 `dashboard.html`。
 口径与回测结论见 `README.md`，Worker 架构与运维见 `cf/README.md`；本文件只写「改代码前必须已经知道」的契约。
 
 ## 两套实现，一套口径（最常见的静默错误来源）
@@ -39,7 +39,7 @@
 
 ## 每日 / 每周分工（云端）
 
-`cron 0 0 * * *`（UTC 00:00 = 北京 08:00），周一 `scheduled()` 传 `full: true`。每日只算 `latest()`（O(n)），每周才跑 `calibrate()`（两个 1250 窗滚动分位，27 个指数约 2.7 亿次比较）——**别把 `calibrate` 挪进每日路径**。
+`cron 0 0 * * *`（UTC 00:00 = 北京 08:00），周一 `scheduled()` 传 `full: true`。每日只算 `latest()`（O(n)），每周才跑 `calibrate()`（两个 1250 窗滚动分位，16 个指数约 1.6 亿次比较）——**别把 `calibrate` 挪进每日路径**。
 KV 两处：`snapshot:v2`（digest，列表用）+ `inst:v2:<id>`×27（单只详情）。每日只换 `latest` 与 chart，统计块沿用上一份 instrument；页脚用 `backtest_at` 标回测日期，不假装每天重算。
 
 ## 常见改动怎么做
@@ -48,7 +48,7 @@ KV 两处：`snapshot:v2`（digest，列表用）+ `inst:v2:<id>`×27（单只�
   模板是普通 HTML，四个标记由两侧填：`<!--SUB-->`、`<!--PAYLOAD-->`、`/*PAYLOAD_BOOT*/`、`<!--REFRESH_NOTE-->`。标记缺失时 `build-page.py` 直接报错，不会再出现「模板改了线上没变」。
 - **改数据形状**：`cf/src/index.js` 的 `digestRow()` / `instrument()` 与 `src/build.py` 的同名函数一起改，跑 `pytest tests/test_build.py`（它会真的调 node 跑 JS 版 `decide()` 对比，两边漂移会红）。
 - **改体温窗口**：窗口不在 `indicators`，在两边 `backtest` 的 `RANK_WINDOW_MAX/MIN`（1250/500，另按 `n*0.5` 收缩）。改它等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
-- **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/template.html` 的 description 与说明段各一处「27 个」、两份 README）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
+- **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/template.html` 的 description 与说明段各一处「16 个」、两份 README、本文件第 1 行）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。**只加可投标的**：没有对应场内 ETF 或可投指数基金的市场不入池（欧洲/新兴/台股已因此移出）。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
 - **改图标**：改 `tools/make_icons.py` 里的 SVG → 跑它重新生成 `cf/public/icons/` 四个尺寸 → **把 `cf/public/sw.js` 的 `VERSION` 加一** → deploy。图标标错了尺寸或 content-type，Chrome 的安装会失败但页面照常显示，属于静默错误。
 - **改仓位上限口径**：`VOL_TARGET`（本地 `src/build.py` 与云端 `cf/src/index.js`）两边同时改，目标波动一改，所有指数的上限都会变。
 - **改档位 / 阈值**：两边 `backtest` 的 `BUCKETS` 与 `_grade()` 一起改，并补边界断言。`_grade()` 的阈值是先验，调它去凑更好看的数字就是曲线拟合。

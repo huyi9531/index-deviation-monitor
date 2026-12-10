@@ -3,6 +3,10 @@
 只放「能买得到」的宽基指数——要么有对应的场内 ETF，要么有可投的指数基金。
 VIX 不是投资标的，只作为市场情绪参考，单独标记。
 
+覆盖范围限定为可投市场：中国（含港股）、美国、日本、韩国。欧洲、新兴市场（印/澳/巴/加/墨）
+与买不到的罗素2000、台股 2026-12-10 移出池子——没有对应的可投标的，监控它对动作没有价值。
+详见 .agents/ledger.md。
+
 source:
   sina  -> AKShare index_zh_daily_sina / index_hk_daily_sina（新浪财经，原始指数点位）
   yahoo -> Yahoo Finance chart API（原始指数点位，不含分红）
@@ -44,23 +48,10 @@ UNIVERSE: list[IndexDef] = [
     IndexDef("GSPC", "标普500", "美国", "USD", "yahoo", "^GSPC"),
     IndexDef("NDX", "纳斯达克100", "美国", "USD", "yahoo", "^NDX"),
     IndexDef("DJI", "道琼斯", "美国", "USD", "yahoo", "^DJI"),
-    IndexDef("RUT", "罗素2000", "美国", "USD", "yahoo", "^RUT"),
     IndexDef("SOX", "费城半导体", "美国", "USD", "yahoo", "^SOX"),
-    # 欧洲
-    IndexDef("GDAXI", "德国DAX", "欧洲", "EUR", "yahoo", "^GDAXI"),
-    IndexDef("FCHI", "法国CAC40", "欧洲", "EUR", "yahoo", "^FCHI"),
-    IndexDef("FTSE", "英国富时100", "欧洲", "GBP", "yahoo", "^FTSE"),
-    IndexDef("STOXX50E", "欧洲斯托克50", "欧洲", "EUR", "yahoo", "^STOXX50E"),
-    # 亚太
+    # 日本 / 韩国
     IndexDef("N225", "日经225", "日本", "JPY", "yahoo", "^N225"),
     IndexDef("KS11", "韩国KOSPI", "韩国", "KRW", "yahoo", "^KS11"),
-    IndexDef("TWII", "台湾加权", "中国台湾", "TWD", "yahoo", "^TWII"),
-    IndexDef("NSEI", "印度Nifty50", "印度", "INR", "yahoo", "^NSEI"),
-    IndexDef("AXJO", "澳洲ASX200", "澳大利亚", "AUD", "yahoo", "^AXJO"),
-    # 美洲其他 / 新兴
-    IndexDef("BVSP", "巴西IBOVESPA", "巴西", "BRL", "yahoo", "^BVSP"),
-    IndexDef("GSPTSE", "加拿大TSX", "加拿大", "CAD", "yahoo", "^GSPTSE"),
-    IndexDef("MXX", "墨西哥IPC", "墨西哥", "MXN", "yahoo", "^MXX"),
     # 情绪参考（不可投）
     IndexDef("VIX", "VIX恐慌指数", "美国", "USD", "yahoo", "^VIX", investable=False, note="只做情绪参考"),
 ]

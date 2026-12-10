@@ -24,6 +24,12 @@ LOCAL = (ROOT / "dashboard.html").as_uri()
 LIVE = "https://devmon.aiconductor.top/"
 PROXY = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
 
+# 池子大小从 universe 读，别写死——加减指数时这条门禁不该跟着改。
+sys.path.insert(0, str(ROOT / "src"))
+from universe import UNIVERSE  # noqa: E402
+
+PAGE_ROWS = len(UNIVERSE)
+
 IOS_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
 
@@ -179,8 +185,8 @@ def run(browser, url, live):
       return { tblVisible: tbl ? getComputedStyle(document.querySelector('.dtable')).display : 'none',
                cols: ths.length, rows, cards: getComputedStyle(document.querySelector('.cards')).display };
     }""")
-    check("7 桌面是七列表格、手机卡片隐藏", desk["cols"] == 7 and desk["rows"] >= 20 and desk["cards"] == "none",
-          f"{desk['cols']} 列 / {desk['rows']} 行，卡片 display={desk['cards']}")
+    check("7 桌面是七列表格、手机卡片隐藏", desk["cols"] == 7 and desk["rows"] == PAGE_ROWS and desk["cards"] == "none",
+          f"{desk['cols']} 列 / {desk['rows']} 行（期望 {PAGE_ROWS}），卡片 display={desk['cards']}")
     ctx.close()
 
     if live:

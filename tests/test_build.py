@@ -98,7 +98,7 @@ def test_payload_shape_from_real_calibration():
 
     assert payload["schema"] == 2
     digest = {k: v for k, v in payload.items() if k != "details"}
-    assert len(digest["rows"]) == len(payload["details"]) == 27
+    assert len(digest["rows"]) == len(payload["details"]) == 16
     assert set(digest) == {"schema", "generated_at", "backtest_at", "data_dates", "errors", "rows"}
 
     row = digest["rows"][0]

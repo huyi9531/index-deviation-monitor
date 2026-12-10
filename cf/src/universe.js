@@ -4,6 +4,7 @@
 //   sina   -> 新浪 K 线（A 股指数，4000 根日线，2010 起）
 //   tencent-> 腾讯 K 线（港股指数，2000 根日线）
 // validFrom 是指数真实发布日，早于它的数据是数据源回算填充的，不是可交易行情。
+// 覆盖范围限定为可投市场：中国（含港股）、美国、日本、韩国。欧洲、新兴市场与买不到的罗素/台股 2026-12-10 移出。
 
 export const UNIVERSE = [
   // 中国大陆
@@ -21,23 +22,10 @@ export const UNIVERSE = [
   { id: "GSPC", name: "标普500", region: "美国", currency: "USD", source: "yahoo", code: "^GSPC" },
   { id: "NDX", name: "纳斯达克100", region: "美国", currency: "USD", source: "yahoo", code: "^NDX" },
   { id: "DJI", name: "道琼斯", region: "美国", currency: "USD", source: "yahoo", code: "^DJI" },
-  { id: "RUT", name: "罗素2000", region: "美国", currency: "USD", source: "yahoo", code: "^RUT" },
   { id: "SOX", name: "费城半导体", region: "美国", currency: "USD", source: "yahoo", code: "^SOX" },
-  // 欧洲
-  { id: "GDAXI", name: "德国DAX", region: "欧洲", currency: "EUR", source: "yahoo", code: "^GDAXI" },
-  { id: "FCHI", name: "法国CAC40", region: "欧洲", currency: "EUR", source: "yahoo", code: "^FCHI" },
-  { id: "FTSE", name: "英国富时100", region: "欧洲", currency: "GBP", source: "yahoo", code: "^FTSE" },
-  { id: "STOXX50E", name: "欧洲斯托克50", region: "欧洲", currency: "EUR", source: "yahoo", code: "^STOXX50E" },
-  // 亚太
+  // 日本 / 韩国
   { id: "N225", name: "日经225", region: "日本", currency: "JPY", source: "yahoo", code: "^N225" },
   { id: "KS11", name: "韩国KOSPI", region: "韩国", currency: "KRW", source: "yahoo", code: "^KS11" },
-  { id: "TWII", name: "台湾加权", region: "中国台湾", currency: "TWD", source: "yahoo", code: "^TWII" },
-  { id: "NSEI", name: "印度Nifty50", region: "印度", currency: "INR", source: "yahoo", code: "^NSEI" },
-  { id: "AXJO", name: "澳洲ASX200", region: "澳大利亚", currency: "AUD", source: "yahoo", code: "^AXJO" },
-  // 美洲其他 / 新兴
-  { id: "BVSP", name: "巴西IBOVESPA", region: "巴西", currency: "BRL", source: "yahoo", code: "^BVSP" },
-  { id: "GSPTSE", name: "加拿大TSX", region: "加拿大", currency: "CAD", source: "yahoo", code: "^GSPTSE" },
-  { id: "MXX", name: "墨西哥IPC", region: "墨西哥", currency: "MXN", source: "yahoo", code: "^MXX" },
   // 情绪参考（不可投）
   { id: "VIX", name: "VIX恐慌指数", region: "美国", currency: "USD", source: "yahoo", code: "^VIX", investable: false, note: "只做情绪参考" },
 ].map(x => ({ investable: true, note: "", validFrom: "", ...x }));
