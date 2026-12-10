@@ -291,36 +291,6 @@ export default {
 
     if (p === "/api/health") return json({ ok: true, ts: Date.now() });
 
-    // 诊断留痕：/diag 页面把运行环境打上来，方便判断「为什么状态栏不跟色 / 为什么装不了」。
-    // 只存 UA 与几个无关隐私的环境字段，保留最近 5 条。
-    if (p === "/api/echo") {
-      if (req.method === "POST") {
-        let body = {};
-        try {
-          body = await req.json();
-        } catch {
-          body = {};
-        }
-        const rec = {
-          at: new Date().toISOString(),
-          ua: (req.headers.get("user-agent") || "").slice(0, 400),
-          ref: (req.headers.get("referer") || "").slice(0, 200),
-          ch_ua: req.headers.get("sec-ch-ua") || null,
-          ch_mobile: req.headers.get("sec-ch-ua-mobile") || null,
-          ch_platform: req.headers.get("sec-ch-ua-platform") || null,
-          client: body && typeof body === "object" ? body : {},
-        };
-        const prev = (await env.DEVMON_KV.get("diag:last", "json")) || [];
-        const list = [rec, ...prev].slice(0, 5);
-        await env.DEVMON_KV.put("diag:last", JSON.stringify(list));
-        return json({ ok: true });
-      }
-      if (!env.REFRESH_KEY || url.searchParams.get("key") !== env.REFRESH_KEY) {
-        return new Response("forbidden", { status: 403 });
-      }
-      return json((await env.DEVMON_KV.get("diag:last", "json")) || []);
-    }
-
     return env.ASSETS.fetch(req);
   },
 
