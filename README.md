@@ -77,7 +77,7 @@
 | 回测 | 每次全量重跑 | 每周一重跑，其余日子只更新读数 |
 | 数据 | 新浪 A 股 / 腾讯港股 / Yahoo 境外 | 同左，但港股主源改腾讯（比新浪早 3 周），失败自动切 Yahoo |
 | 计算 | Python + numpy | 纯 JS（Worker 运行时，无依赖） |
-| 页面 | 数据烤进 HTML | 静态页 + `/api/data` 读 KV |
+| 页面 | 数据烤进 HTML | 静态页 + `/api/digest`（列表）/ `/api/instrument`（详情）读 KV |
 
 两边的指标口径完全一致，`cf/test/*.test.js` 里的 14 条断言就是从 Python 测试逐条翻译过来的。
 
@@ -88,7 +88,8 @@ src/universe.py   指数池（27 个，含来源与备注）
 src/indicators.py 纯函数指标层：MA / 乖离 / 滚动分位 / 回撤 / 斜率 / 前瞻收益
 src/fetch.py      抓数落 data/raw/{id}.csv（新浪 + Yahoo，带缓存）
 src/backtest.py   事件研究，产出 data/calibration.json
-src/build.py      渲染单文件 dashboard.html
+src/template.html 页面模板（本地/云端共用）
+src/build.py      填本地值并内联数据，产出 dashboard.html
 tests/            指标层特征测试（12 条）
 cf/               Cloudflare Workers 版（部署、架构、运维见 cf/README.md）
 refresh.bat       一键刷新（本地版）

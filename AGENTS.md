@@ -15,7 +15,7 @@
 | 指标（纯函数层） | `src/indicators.py` | `cf/src/indicators.js` |
 | 回测、窗口、阈值 | `src/backtest.py` | `cf/src/backtest.js` |
 | 动作判定 `decide()` | `src/build.py` | `cf/src/decide.js` |
-| 页面模板 | `src/build.py` 的 f-string | 无（静态页，由 `cf/build-page.py` 转出） |
+| 页面模板 | `src/template.html`（两侧共用） | 同左，由 `cf/build-page.py` 填云端值 |
 
 `dashboard.html`、`cf/public/index.html`、`data/calibration.json` 都是**提交在库里的生成物**，`data/raw/` 是 gitignore 的抓数缓存。
 同一指数两边数据源也不同：本地港股走新浪（AKShare），云端走腾讯 + Yahoo `^HSI`/`^HSTECH` 兜底，读数差 1–2 分，动作不受影响——这是刻意保留的冗余。
@@ -41,27 +41,34 @@ KV 单键 `snapshot:v1`：每日沿用旧的 `zones/verdict` 只换 `latest`，�
 
 ## 常见改动怎么做
 
-- **改样式**：改 `src/build.py` 模板 → 跑 `build.py` → `cf/build-page.py` → `cd cf && npx wrangler deploy`。**漏了 build-page，线上仍是旧页面**（它同时重写 `cf/public/index.html` 与 `cf/snapshot.json`）。模板是 Python f-string，CSS/JS 里每个 `{` `}` 都要双写。
+- **改样式**：改 `src/template.html` → 跑 `build.py`（出 `dashboard.html`）→ `cf/build-page.py`（出 `cf/public/index.html`）→ `cd cf && npx wrangler deploy`。**漏了 build-page，线上仍是旧页面**。
+  模板是普通 HTML，四个标记由两侧填：`<!--SUB-->`、`<!--PAYLOAD-->`、`/*PAYLOAD_BOOT*/`、`<!--REFRESH_NOTE-->`。标记缺失时 `build-page.py` 直接报错，不会再出现「模板改了线上没变」。
+- **改数据形状**：`cf/src/index.js` 的 `digestRow()` / `instrument()` 与 `src/build.py` 的同名函数一起改，跑 `pytest tests/test_build.py`（它会真的调 node 跑 JS 版 `decide()` 对比，两边漂移会红）。
 - **改体温窗口**：窗口不在 `indicators`，在两边 `backtest` 的 `RANK_WINDOW_MAX/MIN`（1250/500，另按 `n*0.5` 收缩）。改它等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
 - **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/build.py` 页面文案、两份 README 的「27 个」）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
 - **改档位 / 阈值**：两边 `backtest` 的 `BUCKETS` 与 `_grade()` 一起改，并补边界断言。`_grade()` 的阈值是先验，调它去凑更好看的数字就是曲线拟合。
-- **收尾**：本地跑 `backtest.py` + `build.py` 重建页面；部署后调 `/api/refresh?full=1` 强制重算，否则要等下周一。动作文案保持「加码只对新增资金有意义」，别退回「定投金额 ×2」。
+- **改动作文案**：句子在 `src/template.html` 的 `actionLabel/actionWhy/actionHint` 里，不在服务端——改文案不用刷 KV。改完仍然只有「加码只对新增资金有意义」这一种口径，别退回「定投金额 ×2」。
+- **收尾**：本地跑 `backtest.py` + `build.py` 重建页面 → 部署后调 `/api/refresh?full=1` 强制重算，否则要等下周一。
 
 ## 本仓特有的坑
 
 - `data/raw/` 不在库里，干净 clone 直接跑 `backtest.py` 会全 FAIL **但仍然覆盖已提交的 `data/calibration.json`**。先跑 `src/fetch.py`，或事后 `git checkout -- data/calibration.json`。
 - `node --test test/`（目录形式）直接 `MODULE_NOT_FOUND`，只报 1 个 "test failed"，要写 `node --test test/*.test.js`。
 - 云端 `live < 60%` 时拒绝写 KV，页面顶部标红沿用旧数据的指数——别「优化」成无条件写入。
-- `/api/data` 必须 `no-store`、页面请求带时间戳，否则手动刷新后浏览器仍显示旧时间。
+- `/api/digest` 与 `/api/instrument` 都必须 `no-store`、页面请求带时间戳；离线由 Service Worker 自己缓存（带 `x-from-cache: 1`），别在 HTTP 层加 `max-age`。
+- **每日路径不跑 `calibrate`**：沿用的是 KV 里上一份 instrument 的 base/zones/dd/grades。这意味着 instrument 的统计块是「事实来源」之一，删字段会连带打掉每日路径的判定输入。
 - 本机 `python3` 是 Microsoft Store 空壳桩，用 `D:/software/Python/Python312/python.exe`；Yahoo 抓数先走 `127.0.0.1:7897` 代理再退回直连。
 
 ## 最短验证闭环
 
 ```bash
 cd cf && node --test test/*.test.js && cd .. && D:/software/Python/Python312/python.exe -m pytest tests -q
+D:/software/Python/Python312/python.exe src/build.py && D:/software/Python/Python312/python.exe cf/build-page.py
+D:/software/Python/Python312/python.exe tools/check_page.py
 ```
 
-期望 `pass 14` + `12 passed`，约 1 秒、不需要网络；仓库没有 CI，这条命令就是门禁。动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` 后调 `/api/refresh`。
+期望 `pass 26` + `22 passed`，页面验收 `8/8 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
+动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` 后调 `/api/refresh`，然后 `tools/check_page.py --live`。
 
 ## Agent 自主决策与复用约定
 

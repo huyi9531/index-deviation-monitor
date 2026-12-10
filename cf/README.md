@@ -1,6 +1,6 @@
 # Cloudflare Workers 版
 
-每天北京时间 08:00 自动抓 27 个指数、重算读数、写 KV；页面是静态资源，从 `/api/data` 读快照。回测每周一重跑一次。
+每天北京时间 08:00 自动抓 27 个指数、重算读数、写 KV；页面是静态资源（PWA），从 `/api/digest` 读列表、点开一行再取 `/api/instrument`。回测每周一重跑一次。
 
 线上地址：<https://devmon.aiconductor.top>（备用 <https://devmon.mhtm9531.workers.dev>）
 
@@ -13,12 +13,15 @@ Cron  0 0 * * *   (UTC 00:00 = 北京 08:00)
        ├─ trim()          裁到最近 3780 根；validFrom 之前是回算数据，剔除
        ├─ latest()        每日路径：只算最新一天，O(n)
        ├─ calibrate()     每周路径：完整 event study
-       └─ KV["snapshot:v1"]
+       └─ KV["snapshot:v2"] + KV["inst:v2:<id>"] ×27
 
-GET /              → public/index.html（静态资源，不消耗 CPU）
-GET /api/data      → KV 快照 JSON（no-store）
-GET /api/refresh   → 手动触发，需要 ?key=<REFRESH_KEY>
-GET /api/health    → 存活检查
+GET /                    → public/index.html（静态资源，不消耗 CPU）
+GET /manifest.webmanifest → PWA 清单（_headers 指定 content-type）
+GET /sw.js                → Service Worker（外壳预缓存 + /api 网络优先）
+GET /api/digest           → 列表快照（≈9KB / gzip 3KB）——/api/data 是同义别名
+GET /api/instrument?id=X  → 单只详情（图表 250 点 + 证据表，≈4KB / gzip 1.5KB）
+GET /api/refresh          → 手动触发，需要 ?key=<REFRESH_KEY>
+GET /api/health           → 存活检查
 ```
 
 **为什么每日和每周分开**：`calibrate()` 要算两个 1250 窗口的滚动分位，是 O(n×window)；27 个指数约 2.7 亿次比较。每日只算最新一天是 O(n+window)，几毫秒。分开之后每日任务的 CPU 可以忽略，每周一次的完整回测即使慢也不影响日常。
@@ -38,12 +41,12 @@ GET /api/health    → 存活检查
 ```bash
 npx wrangler kv namespace create DEVMON_KV      # 把返回的 id 填进 wrangler.toml
 npx wrangler secret put REFRESH_KEY             # 手动刷新用的口令
-python build-page.py                            # 从 ../dashboard.html 生成 public/index.html + snapshot.json
+python build-page.py                            # 用 src/template.html + ../dashboard.html 的 payload 生成 public/index.html
 npx wrangler kv key put "snapshot:v1" --binding=DEVMON_KV --path=snapshot.json --remote
 npx wrangler deploy
 ```
 
-`build-page.py` 做五件事：删掉内联 JSON、标题去时间戳、副标题改成占位、注入加载/错误提示、把数据入口换成 `fetch('/api/data')`。改本地看板样式后重跑一次即可。
+`build-page.py` 只做一件事：用同一份模板重新渲染云端版——副标题换占位、去掉内联 payload、去掉内联引导（`boot()` 自己 fetch）、刷新说明换云端口径。模板里的四个标记缺一个就直接报错。改 `src/template.html` 后重跑本脚本即可。
 
 ## 运维
 
@@ -61,7 +64,8 @@ curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完�
 - **workers.dev 在国内不稳定**。本项目已绑 `devmon.aiconductor.top`（域名在 Cloudflare 同账号下，走 `routes` + `custom_domain = true` 自动签发证书）。换域名时改 `wrangler.toml` 的 routes 再 deploy，证书约 1 分钟生效。
 - **回调地址是第三方的非官方接口**（新浪、腾讯、Yahoo），没有 SLA。接口参数变了会静默失败——`refresh()` 里 `live < 60%` 就拒绝覆盖快照，页面上会把 failed 的指数列出来。
 - **`performance.now()` 在 Worker 里恒返回 0**（Cloudflare 冻结了精度），所以拿不到真实 CPU 时间，只能用「跑通没跑通」判断。
-- **首次部署前必须灌一次 snapshot**，否则 `/api/data` 返回 503，页面显示「读取失败」。等第一次 cron 也可以，但要等到第二天。
+- **首次部署前必须灌一次快照**，否则 `/api/digest` 返回 503，页面显示「读取失败」。最省事的做法是部署后立刻调一次 `/api/refresh?key=…&full=1`。
+- **`/api/instrument` 依赖每日写入的 27 个 `inst:v2:<id>`**：每日路径靠读它们来复用回测统计块，别手动删 KV 里的 inst 键。
 - **KV 最终一致**：写入后全球边缘节点可能还有几秒旧值，不影响日更场景。
 
 ## 测试
