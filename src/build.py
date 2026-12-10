@@ -114,7 +114,6 @@ def group(g: dict) -> dict:
 
 
 VOL_TARGET = 20.0   # 仓位上限 = VOL_TARGET / 60 日年化波动，封顶 100%
-TREND_MIN_TEMP = 45.0  # 与 src/backtest.py 一致：破位只在体温 ≥45 时算卖信号
 
 
 def pos_cap(vol60):
@@ -151,13 +150,10 @@ def _ev(grp: dict | None, base: dict) -> dict:
 def decide(row: dict) -> dict:
     t = row["temp"]
     dd = row["dd"]
-    bias200 = row.get("bias200")
     g = row["grades"]
     cold_g, hot_g, dd_g = g["cold"], g["hot"], g["dd10"]
-    trend_g = g.get("trend", "insufficient")
     cold_usable = row.get("cold_usable", True)
     zones, dd10, base = row["zones"], row["dd10"], row["base"]
-    trend = row.get("trend") or {}
 
     def out(kind, via, extra=None):
         d = {"kind": kind, "via": via, "dd": None, "n": None, "med": None, "win": None,
@@ -170,15 +166,6 @@ def decide(row: dict) -> dict:
         return out("ref", "none")
     if t is None or t != t:
         return out("na", "none")
-
-    # 破位：收盘在 MA200 之下（bias200 < 0）。
-    # 只在体温 ≥45 时才当卖出信号：25–45 档 6 个 A 股指数没有一致结构（−7.6 ~ +11.7pp），
-    # 45–70 档才一致为负（胜率 9–39%）。极冷区的破位更是最强买点（创业板 +20.9%/70%）。
-    broken = bias200 is not None and bias200 < 0
-    if broken and t >= TREND_MIN_TEMP and t < 85 and trend_g in ("strong", "weak"):
-        if trend_g == "strong" and t >= 45:
-            return out("trim2", "trend", _ev(trend, base))
-        return out("trim1", "trend", _ev(trend, base))
 
     if t <= 10 and cold_g in ("strong", "weak"):
         return out("buy2", "temp", _ev(zones["cold"], base))
@@ -206,10 +193,6 @@ def decide(row: dict) -> dict:
     if t >= 70 and hot_g in ("strong", "weak"):
         return out("hold", "warm", _ev(zones["hot"], base))
 
-    # 破位但这个市场历史上破位后还涨（美股/日本）：给结论，不给减仓
-    if broken and t >= TREND_MIN_TEMP:
-        return out("hold", "break-none", _ev(trend, base))
-
     return out("neutral", "none", {"dd": dd if dd is not None else None})
 
 
@@ -222,26 +205,22 @@ def build_payload(cal: list[dict]) -> dict:
         v = r["verdict"]
         zones = {"cold": group(r["zones"]["cold_zone"]), "hot": group(r["zones"]["hot_zone"])}
         dd10 = group(r["dd_groups"]["dd10"])
-        trend = group((r.get("trend_groups") or {}).get("trend"))
         base = {
             "n": r["base"]["250"]["n"],
             "med": round1(r["base"]["250"]["med"]),
             "win": round1(r["base"]["250"]["win"]),
         }
-        grades = {"cold": v["cold_grade"], "hot": v["hot_grade"], "dd10": v["dd10_grade"],
-                  "trend": v.get("trend_grade", "insufficient")}
+        grades = {"cold": v["cold_grade"], "hot": v["hot_grade"], "dd10": v["dd10_grade"]}
         vol60 = round1(latest.get("vol60"))
         cap = pos_cap(vol60)
         stat = {
             "investable": r["investable"],
             "temp": latest["temp"],
             "dd": latest["dd_3y"],
-            "bias200": latest.get("bias200"),
             "grades": grades,
             "cold_usable": v.get("cold_usable", True),
             "zones": zones,
             "dd10": dd10,
-            "trend": trend,
             "base": base,
         }
         action = decide(stat)
@@ -264,7 +243,7 @@ def build_payload(cal: list[dict]) -> dict:
             "pos_cap": cap,
             "grade": {
                 "buy": grades["cold"] if GRADE_RANK[grades["cold"]] >= GRADE_RANK[grades["dd10"]] else grades["dd10"],
-                "sell": max((grades["hot"], grades["trend"]), key=lambda k: GRADE_RANK[k]),
+                "sell": grades["hot"],
             },
         })
         closes = load_closes(r["id"])
@@ -281,10 +260,8 @@ def build_payload(cal: list[dict]) -> dict:
             "base": base,
             "zones": zones,
             "dd": {"dd10": dd10},
-            "trend": trend,
             "grades": grades,
             "short_history": bool(v.get("short_history")),
-            "trend_override": bool(v.get("trend_override")),
             "cold_usable": v.get("cold_usable", True),
             "vol60": vol60,
             "pos_cap": cap,
@@ -342,7 +319,7 @@ def main() -> int:
 
     rows = payload["rows"]
     buy = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("buy0", "buy1", "buy2"))
-    sell = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("sell1", "sell2", "trim1", "trim2"))
+    sell = sum(1 for r in rows if r["investable"] and r["action"]["kind"] in ("sell1", "sell2"))
     print(f"wrote {out}  ({out.stat().st_size/1024:.0f} KB, {len(rows)} rows)")
     print(f"buy={buy} sell={sell}")
     return 0

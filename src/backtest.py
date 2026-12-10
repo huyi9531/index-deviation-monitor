@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from indicators import bias_pct, drawdown_pct, forward_return, rolling_pct_rank, sma  # noqa: E402
+from indicators import bias_pct, drawdown_pct, forward_return, rolling_pct_rank  # noqa: E402
 from universe import UNIVERSE, IndexDef  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,9 +41,6 @@ RANK_WINDOW_MAX = 1250    # 约 5 年
 RANK_WINDOW_MIN = 500     # 历史短的指数（恒生科技/科创50）自动收缩
 MIN_GAP = 60              # 事件去重间隔（交易日）
 HORIZONS = (20, 60, 250)
-TREND_MA = 200            # 破位信号用的均线
-TREND_CONFIRM = 3         # 连续几日收在均线下方才算破位，过滤单日假阳线
-TREND_MIN_TEMP = 45.0     # 破位只在体温 ≥45（中性及以上）时算卖信号
 VOL_WINDOW = 60           # 仓位上限用的波动窗口
 
 # 体温档位（0-100）
@@ -180,17 +177,6 @@ def calibrate(idx: IndexDef) -> dict:
         dd_groups[f"dd{int(abs(lvl))}"] = _run_group(close, fwd, _event_starts(mask), int(mask.sum()))
 
     cold_edge = _edge(zones["cold_zone"], base[250]["med"])
-    # 破位信号（卖）：连续 TREND_CONFIRM 日收在 MA200 下方。
-    # 只统计「体温 > 25」的部分——极冷区的破位是最强买点（创业板 +20.9%/胜率 70%、
-    # 上证 +12.3%/100%、恒生科技 +33%/100%），把那段算进卖出信号会得出反向结论。
-    ma200 = sma(close, TREND_MA)
-    below = np.isfinite(ma200) & (close < ma200)
-    broken = np.zeros(n, dtype=bool)
-    for i in range(TREND_CONFIRM - 1, n):
-        if below[i - TREND_CONFIRM + 1 : i + 1].all():
-            broken[i] = True
-    sell_zone = broken & np.isfinite(temp) & (temp >= TREND_MIN_TEMP) & (temp < 85.0)
-    trend_group = _run_group(close, fwd, _event_starts(sell_zone), int(sell_zone.sum()))
     # 回撤法与分位法在同一市场高度冗余：A 股/港股/韩国里 51–66% 的回撤事件
     # 落在冷区前后一年内（同一轮下跌的两种刻度）。只有当分位法在本市场不可用时，
     # 回撤法才提供独立信息（美股/日本：冷区几乎不触发，重叠 0–19%）。
@@ -198,7 +184,6 @@ def calibrate(idx: IndexDef) -> dict:
     hot_edge = _edge(zones["hot_zone"], base[250]["med"])
     dd10_edge = _edge(dd_groups["dd10"], base[250]["med"])
     dd20_edge = _edge(dd_groups["dd20"], base[250]["med"])
-    trend_edge = _edge(trend_group, base[250]["med"])
 
     def _grade(grp: dict, edge: float, direction: str, base_win: float) -> str:
         """strong / weak / none / insufficient——四档，不把「没验证」硬说成「有效」。
@@ -239,12 +224,6 @@ def calibrate(idx: IndexDef) -> dict:
         hot_grade = "weak" if hot_grade == "strong" else hot_grade
         dd10_grade = "weak" if dd10_grade == "strong" else dd10_grade
         dd20_grade = "weak" if dd20_grade == "strong" else dd20_grade
-    trend_grade = _grade(trend_group, trend_edge, "sell", base[250]["win"])
-    if short_history:
-        trend_grade = "weak" if trend_grade == "strong" else trend_grade
-    # 人工覆盖（如恒生科技）——见 universe.py 的 trend_grade_override 注释
-    if idx.trend_grade_override:
-        trend_grade = idx.trend_grade_override
 
     # 单调性：档位序 vs 未来 250 日收益中位数（Spearman 秩相关）
     order = [nm for nm, _, _ in BUCKETS]
@@ -290,7 +269,6 @@ def calibrate(idx: IndexDef) -> dict:
         "buckets": buckets,
         "zones": zones,
         "dd_groups": dd_groups,
-        "trend_groups": {"trend": trend_group},
         "verdict": {
             "cold_edge": cold_edge,
             "hot_edge": hot_edge,
@@ -307,10 +285,6 @@ def calibrate(idx: IndexDef) -> dict:
             "spearman_250": spearman,
             "short_history": short_history,
             "cold_usable": cold_usable,
-            "trend_edge": trend_edge,
-            "trend_grade": trend_grade,
-            "trend_n": trend_group["events"],
-            "trend_override": bool(idx.trend_grade_override),
         },
     }
 
@@ -328,7 +302,6 @@ def main() -> int:
                 f"cold {v['cold_grade']:12s} edge={v['cold_edge']:7.1f} n={v['cold_n']:3d} | "
                 f"hot {v['hot_grade']:12s} edge={v['hot_edge']:7.1f} n={v['hot_n']:3d} | "
                 f"dd10 {v['dd10_grade']:12s} edge={v['dd10_edge']:7.1f} n={v['dd10_n']:3d} | "
-                f"trend {v['trend_grade']:12s} edge={v['trend_edge']:7.1f} n={v['trend_n']:3d} | "
                 f"vol60={res['latest']['vol60']:5.1f} rho={v['spearman_250']:5.2f}"
             )
         except Exception as e:  # noqa: BLE001

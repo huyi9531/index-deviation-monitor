@@ -84,16 +84,13 @@ export function statFromCalibrate(stat) {
     },
     zones: { cold: group(stat.zones.cold_zone), hot: group(stat.zones.hot_zone) },
     dd: { dd10: group(stat.dd_groups.dd10) },
-    trend: group(stat.trend_groups?.trend),
     grades: {
       cold: stat.verdict.cold_grade,
       hot: stat.verdict.hot_grade,
       dd10: stat.verdict.dd10_grade,
-      trend: stat.verdict.trend_grade ?? "insufficient",
     },
     short_history: !!stat.verdict.short_history,
     cold_usable: stat.verdict.cold_usable !== false,
-    trend_override: !!stat.verdict.trend_override,
   };
 }
 
@@ -106,11 +103,9 @@ function statFromInstrument(inst, dates, rw) {
     base: inst.base,
     zones: inst.zones,
     dd: inst.dd,
-    trend: inst.trend ?? null,
     grades: inst.grades,
     short_history: inst.short_history,
     cold_usable: inst.cold_usable,
-    trend_override: !!inst.trend_override,
   };
 }
 
@@ -120,12 +115,10 @@ export function digestRow(def, lat, s) {
     investable: def.investable,
     temp: lat.temp,
     dd: lat.dd_3y,
-    bias200: lat.bias200,
     grades: s.grades,
     cold_usable: s.cold_usable,
     zones: s.zones,
     dd10: s.dd.dd10,
-    trend: s.trend,
     base: s.base,
   });
   const cap = posCap(lat.vol60);
@@ -147,7 +140,7 @@ export function digestRow(def, lat, s) {
     pos_cap: cap,
     grade: {
       buy: GRADE_RANK[s.grades.cold] >= GRADE_RANK[s.grades.dd10] ? s.grades.cold : s.grades.dd10,
-      sell: GRADE_RANK[s.grades.trend ?? "insufficient"] > GRADE_RANK[s.grades.hot] ? s.grades.trend : s.grades.hot,
+      sell: s.grades.hot,
     },
   };
 }
@@ -168,10 +161,8 @@ export function instrument(def, closes, lat, s) {
     base: s.base,
     zones: s.zones,
     dd: s.dd,
-    trend: s.trend,
     grades: s.grades,
     short_history: s.short_history,
-    trend_override: s.trend_override,
     cold_usable: s.cold_usable,
     vol60: round1(lat.vol60),
     pos_cap: posCap(lat.vol60),

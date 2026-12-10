@@ -26,9 +26,6 @@ class IndexDef:
     # 那段不是真实可交易的行情（新浪 sh000300 从 2002 年起、科创 50 从 2020-01 起），
     # 拿去算「历史最深回撤」会失真，回测窗口从真实发布日之后算起。
     valid_from: str = ""
-    # 人工覆盖破位卖出档位。只给回测样本撑不起统计、但机制清楚的短历史指数用；
-    # 填了就在 calibrate() 末尾覆盖 trend_grade，文档里必须标明这是人工降级，不是回测结论。
-    trend_grade_override: str = ""
 
 
 UNIVERSE: list[IndexDef] = [

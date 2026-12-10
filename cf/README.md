@@ -67,9 +67,8 @@ curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完�
 - **首次部署前必须灌一次快照**，否则 `/api/digest` 返回 503，页面显示「读取失败」。最省事的做法是部署后立刻调一次 `/api/refresh?key=…&full=1`。
 - **`/api/instrument` 依赖每日写入的 27 个 `inst:v2:<id>`**：每日路径靠读它们来复用回测统计块，别手动删 KV 里的 inst 键。
 - **KV 最终一致**：写入后全球边缘节点可能还有几秒旧值，不影响日更场景。
-- **`inst:v2` 里新增了 `trend` / `vol60` / `pos_cap`**（2026-12-10）。每日路径沿用上一份 instrument 的统计块，
-  所以**旧快照没有这些字段时页面会退化成「无破位结论」而不是报错**（`statFromInstrument` 传 `trend: null`）。
-  要让破位信号生效，必须跑一次 `calibrate`（每周一或 `/api/refresh?full=1`）。
+- **`inst:v2` 里新增了 `vol60` / `pos_cap`**（2026-12-10），由每日 `latest()` 直接算出，不依赖回测。
+  旧快照缺这两个字段时页面把仓位上限显示为「—」，不会报错。
 
 ## 测试
 
@@ -77,5 +76,4 @@ curl "https://devmon.aiconductor.top/api/refresh?key=...&full=1"   # 强制完�
 node --test test/*.test.js
 ```
 
-36 条，覆盖分位口径（参照窗不含当天）、无前视、回撤窗口重置、边界与档位判定、
-破位信号（体温 >25 才生效、极冷区回到买入链）、仓位上限公式，以及旧 instrument 缺字段时的降级。
+27 条，覆盖分位口径（参照窗不含当天）、无前视、回撤窗口重置、边界与档位判定、仓位上限公式。

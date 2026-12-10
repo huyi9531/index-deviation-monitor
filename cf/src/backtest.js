@@ -10,7 +10,6 @@ import {
   rollingPctRank,
   rollingPctRankLast,
   rollingPctRankTail,
-  sma,
   stats,
 } from "./indicators.js";
 
@@ -20,9 +19,6 @@ export const RANK_WINDOW_MAX = 1250;
 export const RANK_WINDOW_MIN = 500;
 export const MIN_GAP = 60;
 export const HORIZONS = [20, 60, 250];
-export const TREND_MA = 200;
-export const TREND_CONFIRM = 3;
-export const TREND_MIN_TEMP = 45;
 export const VOL_WINDOW = 60;
 
 export const BUCKETS = [
@@ -153,19 +149,6 @@ export function calibrate(def, dates, closes) {
     ddGroups[`dd${lvl}`] = runGroup(close, fwd, eventStarts(mask), mask.filter(Boolean).length);
   }
 
-  // 破位信号：连续 TREND_CONFIRM 日收在 MA200 下方才计事件（单日跌破会反复假触发）
-  const ma200 = sma(close, TREND_MA);
-  const below = Array.from(close, (c, i) => Number.isFinite(ma200[i]) && c < ma200[i]);
-  const broken = new Array(n).fill(false);
-  for (let i = TREND_CONFIRM - 1; i < n; i++) {
-    let all = true;
-    for (let k = 1; k < TREND_CONFIRM; k++) if (!below[i - k]) { all = false; break; }
-    broken[i] = all && below[i];
-  }
-  // 只统计「体温 > 25」的破位：极冷区的破位是最强买点，算进卖出信号会得出反向结论
-  const sellZone = broken.map((b, i) => b && Number.isFinite(temp[i]) && temp[i] >= TREND_MIN_TEMP && temp[i] < 85);
-  const trendGroup = runGroup(close, fwd, eventStarts(sellZone), sellZone.filter(Boolean).length);
-
   const baseWin = base[250].win;
   const coldEdge = edge(zones.cold_zone, base[250].med);
   const hotEdge = edge(zones.hot_zone, base[250].med);
@@ -177,9 +160,6 @@ export function calibrate(def, dates, closes) {
   let dd10Grade = grade(ddGroups.dd10, dd10Edge, "buy", baseWin);
   let dd20Grade = grade(ddGroups.dd20, dd20Edge, "buy", baseWin);
 
-  const trendEdge = edge(trendGroup, base[250].med);
-  let trendGrade = grade(trendGroup, trendEdge, "sell", baseWin);
-
   // 历史不足 8 年：事件高度重叠、独立样本太少，强信号一律降为弱
   const shortHistory = n < 2000;
   if (shortHistory) {
@@ -188,10 +168,7 @@ export function calibrate(def, dates, closes) {
     hotGrade = down(hotGrade);
     dd10Grade = down(dd10Grade);
     dd20Grade = down(dd20Grade);
-    trendGrade = down(trendGrade);
   }
-  // 人工覆盖（如恒生科技）——见 universe.js 的 trendGradeOverride
-  if (def.trendGradeOverride) trendGrade = def.trendGradeOverride;
 
   // 单调性：档位序 vs 未来 250 日收益中位数
   const xs = [];
@@ -214,7 +191,6 @@ export function calibrate(def, dates, closes) {
     buckets,
     zones,
     dd_groups: ddGroups,
-    trend_groups: { trend: trendGroup },
     verdict: {
       cold_edge: coldEdge,
       hot_edge: hotEdge,
@@ -231,10 +207,6 @@ export function calibrate(def, dates, closes) {
       spearman_250: spearman,
       short_history: shortHistory,
       cold_usable: zones.cold_zone.events >= 4,
-      trend_edge: trendEdge,
-      trend_grade: trendGrade,
-      trend_n: trendGroup.events,
-      trend_override: !!def.trendGradeOverride,
     },
   };
 }

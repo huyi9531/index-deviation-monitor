@@ -15,7 +15,7 @@
 | 指标（纯函数层） | `src/indicators.py` | `cf/src/indicators.js` |
 | 回测、窗口、阈值 | `src/backtest.py` | `cf/src/backtest.js` |
 | 动作判定 `decide()` | `src/build.py` | `cf/src/decide.js` |
-| 破位/仓位口径 | `src/backtest.py`（`TREND_MA`/`VOL_WINDOW`） | `cf/src/backtest.js` |
+| 仓位上限口径 | `src/build.py`（`VOL_TARGET`） | `cf/src/index.js` |
 | 页面模板 | `src/template.html`（两侧共用） | 同左，由 `cf/build-page.py` 填云端值 |
 
 `dashboard.html`、`cf/public/index.html`、`data/calibration.json` 都是**提交在库里的生成物**，`data/raw/` 是 gitignore 的抓数缓存。
@@ -34,8 +34,8 @@
 1. **体温是两个同源分位的均值，不是交叉验证。** 两者高度相关，取均值只是降噪；任何「两个指标同时确认才算信号」的设计在这里没有信息量。
 2. **回撤法只在 `cold_usable === false` 的市场独立触发。** A 股/港股/韩国里「距 3 年高点 −10%」的事件 51–66% 落在冷区前后一年内（同一轮下跌的两种刻度），重复触发等于把同一件事算两遍；美股/日本冷区几乎不触发（重叠 0–19%），回撤才是独立信息。
 3. **历史不足 2000 个交易日的指数，强信号一律降为 `weak`。** 恒生科技、科创 50 的事件高度重叠，不降级就会得出「胜率 100%」这类假结论。
-4. **破位卖出只在体温 ≥45 时生效。** 25–45 档 6 个 A 股指数没有一致结构（−7.6 ~ +11.7pp），45–70 档才一致为负（胜率 9–39%）；极冷区破位是最强买点（创业板 +20.9%/70%，上证 +12.3%/100%）。科创 50 与恒生科技实测「破位后一年还在涨」，不给卖信号；要人工抬档走 `universe` 的 `trend_grade_override`，但先读 `docs/trend-signal.md`。
-5. **卖点 250 日中位 ≥ 0 或超额 > 0 时最高只给 `none`。** 罗素 2000 各档破位后一年都是正收益，只因胜率低于高基准（72.9%）而被误判；护栏是「减仓要能说出这一年为什么亏」。
+4. **不加破位类择时信号。** 2026-12-10 上线当天拆掉：策略级 9/26 变好、中位 ΔCalmar −0.04，且信号会迟到（中证500 破位在 8 月、11 月才显示）。结论与数字在 `docs/trend-signal.md`，重新启用前中位 ΔCalmar 必须先转正。
+5. **卖点 250 日中位 ≥ 0 或超额 > 0 时最高只给 `none`。** 高胜率基准的市场（如纳指 89%）会被「胜率降 8pp」误触发；护栏是「减仓要能说出这一年为什么亏」。
 
 ## 每日 / 每周分工（云端）
 
@@ -50,7 +50,7 @@ KV 两处：`snapshot:v2`（digest，列表用）+ `inst:v2:<id>`×27（单只�
 - **改体温窗口**：窗口不在 `indicators`，在两边 `backtest` 的 `RANK_WINDOW_MAX/MIN`（1250/500，另按 `n*0.5` 收缩）。改它等于改回测结论，必须重跑 `calibrate` 并重新核对动作分级。
 - **加一个指数**：两边 `universe` 同时加 → 补写死的计数（`src/template.html` 的 description 与说明段各一处「27 个」、两份 README）→ 重跑 `backtest.py`、`build.py`、`cf/build-page.py`。`validFrom` 只对会回算的数据源有意义：新浪 A 股指数必填真实发布日，Yahoo 只给 16 年、无回算段，境外指数一律留空。
 - **改图标**：改 `tools/make_icons.py` 里的 SVG → 跑它重新生成 `cf/public/icons/` 四个尺寸 → **把 `cf/public/sw.js` 的 `VERSION` 加一** → deploy。图标标错了尺寸或 content-type，Chrome 的安装会失败但页面照常显示，属于静默错误。
-- **改破位 / 仓位口径**：`TREND_MA`、`TREND_CONFIRM`、`VOL_TARGET` 两边同时改，重跑 `backtest.py`，并对照 `docs/trend-signal.md` 的数字——改完档位会变，变完要更新那份文档的表格。
+- **改仓位上限口径**：`VOL_TARGET`（本地 `src/build.py` 与云端 `cf/src/index.js`）两边同时改，目标波动一改，所有指数的上限都会变。
 - **改档位 / 阈值**：两边 `backtest` 的 `BUCKETS` 与 `_grade()` 一起改，并补边界断言。`_grade()` 的阈值是先验，调它去凑更好看的数字就是曲线拟合。
 - **改动作文案**：句子在 `src/template.html` 的 `actionLabel/actionWhy/actionHint` 里，不在服务端——改文案不用刷 KV。改完仍然只有「加码只对新增资金有意义」这一种口径，别退回「定投金额 ×2」。
 - **收尾**：本地跑 `backtest.py` + `build.py` 重建页面 → 部署后调 `/api/refresh?full=1` 强制重算，否则要等下周一。
@@ -73,7 +73,7 @@ D:/software/Python/Python312/python.exe src/build.py && D:/software/Python/Pytho
 D:/software/Python/Python312/python.exe tools/check_page.py
 ```
 
-期望 `pass 36` + `42 passed`，页面验收 `9/9 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
+期望 `pass 27` + `23 passed`，页面验收 `9/9 通过`，约 15 秒（check_page 要起 Chrome）。仓库没有 CI，这三条就是门禁。
 动了取数、KV 或 cron 再加一步：`cd cf && npx wrangler deploy` 后调 `/api/refresh`，然后 `tools/check_page.py --live`。
 移动端形态、v2 数据契约、那张验收表的来源：`docs/mobile-pwa.md`。
 

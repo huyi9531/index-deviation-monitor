@@ -343,8 +343,8 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:0.72rem;line-height:1.7}
 const BUCKET_ZH = {extreme_cold:"极冷",cold:"偏冷",mild_cold:"偏凉",neutral:"中性",mild_hot:"偏温",hot:"偏热",extreme_hot:"极热",na:"无数据"};
 const BUCKET_COLOR = {extreme_cold:"var(--blue)",cold:"var(--sky)",mild_cold:"var(--pale)",neutral:"var(--gray)",mild_hot:"var(--warm)",hot:"var(--hot)",extreme_hot:"var(--red)",na:"var(--gray)"};
 const GRADE_ZH = {strong:"有依据",weak:"弱",none:"无依据",insufficient:"样本不足"};
-const KIND_ORDER = {neutral:0,observe:1,hold:2,buy0:3,buy1:4,buy2:5,trim1:8,sell1:9,sell2:10,ref:11,na:12};
-const BUY = ["buy0","buy1","buy2"], SELL = ["trim1","trim2","sell1","sell2"];
+const KIND_ORDER = {neutral:0,observe:1,hold:2,buy0:3,buy1:4,buy2:5,sell1:6,sell2:7,ref:8,na:9};
+const BUY = ["buy0","buy1","buy2"], SELL = ["sell1","sell2"];
 const COLD = ["extreme_cold","cold"], HOT = ["mild_hot","hot","extreme_hot"];
 
 let DATA = null, DETAILS = {}, filter = "action", sortKey = "temp", sortDir = 1;
@@ -376,8 +376,6 @@ function actionLabel(a, row) {
     case "hold": return a.via === "hot-weak" ? "停投 · 不减仓" : a.via === "hot-none" ? "不动" : "暂缓加仓";
     case "sell2": return `${z} · 减仓 1/3`;
     case "sell1": return `${z} · 减仓 1/4`;
-    case "trim2": return "破位 · 减仓 1/3";
-    case "trim1": return "破位 · 减仓 1/5";
     case "neutral": return "按计划";
     case "ref": return "情绪参考 · 不交易";
     default: return "数据不足";
@@ -393,12 +391,9 @@ function actionWhy(a, row) {
     case "hold":
       if (a.via === "hot-weak") return `体温 ${t} 分，但历史上这里卖出只是小亏：${ev}`;
       if (a.via === "hot-none") return `体温 ${t} 分，但历史上「涨多了还会涨」：${ev}`;
-      if (a.via === "break-none") return `收盘跌破 200 日均线，但这个市场历史上破位后一年还在涨，减仓会砍在半路；${ev}`;
       return `体温 ${t} 分；${ev}`;
     case "sell2": return `体温 ${t} 分（5 年最热 5%）；${ev}`;
     case "sell1": return `体温 ${t} 分；${ev}`;
-    case "trim2":
-    case "trim1": return `收盘跌破 200 日均线（乖离 ${f0(row.bias200)}%）；${ev}`;
     case "neutral": return row.dd_3y !== null && row.dd_3y !== undefined
       ? `体温 ${t} 分（${z}），回撤 ${f0(row.dd_3y)}%，都没触及这个市场验证过的信号区`
       : `体温 ${t} 分（${z}）`;
@@ -414,13 +409,10 @@ function actionHint(a) {
     case "observe": return "只维持原计划定投，不加码";
     case "hold":
       if (a.via === "hot-weak") return "暂停新增，等回落再说";
-      if (a.via === "break-none") return "不动作：这里破位后多数还涨";
       if (a.via === "hot-none") return "别卖出——这正是多数人错过主升浪的地方";
       return "原计划定投可以继续，但不额外加";
     case "sell2": return "减浮盈最多的那份，留底仓；改善的是回撤，不是收益";
     case "sell1": return "只减仓不清仓；历史样本只有 2 次泡沫，可能失效";
-    case "trim2": return "减浮盈最多的那份，留底仓；破位不等于见底，别一次清仓";
-    case "trim1": return "小减一档，不清仓；样本少，当风险提示不当精确信号";
     case "neutral": return "不动作就是最好的动作";
     case "ref": return "不构成任何买卖动作";
     default: return "—";
@@ -480,7 +472,7 @@ function filtered() {
 function rowHTML(r) {
   const a = r.action, g = r.grade, t = r.temp;
   // chip 必须描述这条动作自己的依据：买动作挂买档，卖动作挂卖档。
-  // 曾经一律挂买档，结果「破位 · 减仓 1/5」旁边写着「有依据」，读起来像减仓有依据。
+  // 曾经一律挂买档，于是减仓动作旁边写着买入侧的「有依据」，读起来像减仓有依据。
   const side = SELL.includes(a.kind) ? g.sell : g.buy;
   const gcls = side === "strong" ? "s" : side === "weak" ? "w" : "";
   const gtxt = (side === "strong" || side === "weak") ? GRADE_ZH[side] : "";
@@ -620,11 +612,10 @@ function sheetHTML(row, d) {
       ${evRow("体温 ≤ 25 偏冷", d.zones && d.zones.cold)}
       ${evRow("体温 ≥ 85 偏热", d.zones && d.zones.hot)}
       ${evRow("回撤 ≥ 10%", d.dd && d.dd.dd10)}
-      ${evRow("跌破 200 日均线", d.trend)}
       <tr class="base"><td>全样本基准</td><td>${d.base ? d.base.n : "—"}</td><td>${pct(d.base && d.base.med)}</td><td>${d.base && d.base.win !== null ? f0(d.base.win) + "%" : "—"}</td></tr>
     </table>
     <div class="meta">现值 <b>${d.close}</b> · 指数自 ${d.published} 起 · ${d.rows} 个交易日 · 滚动窗口 ${d.rank_window} 天<br>
-    信号分级：体温买 ${grade(d.grades.cold)} · 回撤买 ${grade(d.grades.dd10)} · 过热卖 ${grade(d.grades.hot)} · 破位卖 ${grade(d.grades.trend)}${d.trend_override ? "（人工抬档）" : ""}${d.short_history ? " · 历史不足 8 年，强信号已降级" : ""}<br>
+    信号分级：体温买 ${grade(d.grades.cold)} · 回撤买 ${grade(d.grades.dd10)} · 卖出 ${grade(d.grades.hot)}${d.short_history ? " · 历史不足 8 年，强信号已降级" : ""}<br>
     乖离率 5 年分位 ${f0(d.pct_bias)} · 价格 5 年分位 ${f0(d.pct_price)}<br>
     60 日年化波动 <b>${d.vol60 === null || d.vol60 === undefined ? "—" : f0(d.vol60) + "%"}</b> · 建议仓位上限 <b>${d.pos_cap === null || d.pos_cap === undefined ? "—" : "≤" + d.pos_cap + "%"}</b>（= 20% ÷ 波动，封顶 100%）</div>
   </div>`;
