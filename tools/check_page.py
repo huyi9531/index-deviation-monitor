@@ -204,6 +204,17 @@ def run(browser, url, live):
     check("11 桌面行可键盘打开详情", focusable["tabIndex"] == 0 and opened,
           f"tabIndex={focusable['tabIndex']}，回车后弹出={opened}")
 
+    # 12. 1440 首屏要装下全部「要动手」的行——这页唯一的目的，滚一下才看到就是失败
+    view = page.evaluate("""() => {
+      const H = window.innerHeight;
+      const rows = [...document.querySelectorAll('#tbody tr.rowd')];
+      const act = rows.filter(r => r.querySelector('.act-buy, .act-sell'));
+      const inView = act.filter(r => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= H; });
+      return { total: act.length, inView: inView.length };
+    }""")
+    check("12 1440 首屏含全部要动手的行", view["total"] > 0 and view["inView"] == view["total"],
+          f"{view['inView']}/{view['total']} 行在首屏内")
+
     ctx.close()
 
     if live:

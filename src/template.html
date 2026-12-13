@@ -168,7 +168,7 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:0.72rem;line-height:1.7}
   .head h1{font-size:22px}
   .hero{padding:18px 20px}
   .big{font-size:36px}
-  .seg{display:none}
+  .seg{max-width:420px;margin:16px 0 0}
   .cards{display:none}
   .dtable{display:block;margin-top:16px}
   table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:0.845rem}
@@ -180,6 +180,10 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:0.72rem;line-height:1.7}
   thead th[data-active]::after{content:attr(data-dir);margin-left:5px;font-size:10px;opacity:.8}
   thead th.num{text-align:right}
   tbody td{padding:12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  tbody tr.grow td{padding:20px 12px 6px;border-bottom:0;font-size:0.72rem;font-weight:600;
+    color:var(--ink3);letter-spacing:.06em;background:var(--card)}
+  tbody tr.grow:first-child td{padding-top:8px}
+  tbody tr.grow .gn{color:var(--ink2);margin-left:7px;font-variant-numeric:tabular-nums;letter-spacing:0}
   tbody tr:last-child td{border-bottom:0}
   tbody tr.rowd{cursor:pointer;height:56px}
   tbody tr.rowd:hover{background:var(--s2)}
@@ -348,7 +352,10 @@ const KIND_ORDER = {neutral:0,observe:1,hold:2,buy0:3,buy1:4,buy2:5,sell1:6,sell
 const BUY = ["buy0","buy1","buy2"], SELL = ["sell1","sell2"];
 const COLD = ["extreme_cold","cold"], HOT = ["mild_hot","hot","extreme_hot"];
 
-let DATA = null, DETAILS = {}, filter = "action", sortKey = "temp", sortDir = 1;
+let DATA = null, DETAILS = {}, sortKey = "temp", sortDir = 1;
+/* 手机上这页是工具，默认只给要动的那几行；桌面上它是数据表，默认给全量再分组。
+   同一功能换结构，不是把手机版拉宽（门禁 7 也要求桌面在默认视图下能看到全部行）。 */
+let filter = "action";
 let currentId = null, fromCache = false;
 
 const $ = s => document.querySelector(s);
@@ -359,6 +366,8 @@ const zoneWord = t => t>=95?"极热":t>=85?"过热":t>=70?"偏温":t<=10?"极冷
 const percentileDesc = t => t<=10 ? "最低 10%" : t<=25 ? "最低 25%" : t<=45 ? "下半区"
   : t<70 ? "中部" : t<85 ? "上半区" : t<95 ? "最高 15%" : "最高 5%";
 const isDesktop = () => window.matchMedia("(min-width:900px)").matches;
+// 桌面默认给全量（门禁 7 要的不只是七列，也是“同一把尺子”这个承诺），手机默认只给要动的
+if (isDesktop()) filter = "all";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ---------- 动作文案：与 cf/src/decide.js 的枚举一一对应 ---------- */
@@ -525,10 +534,20 @@ function sortRows(rows) {
   });
 }
 
+/* 桌面上这页是数据表：按「要不要动手」分组，而不是按体温平铺。
+   按体温排的时候，第 5 个可加码的指数会落到首屏外（实测 4/5），而它才是唯一要看的。 */
+const ACT_GROUPS = [
+  { t: "可以加码", f: r => BUY.includes(r.action.kind) },
+  { t: "可以减仓", f: r => SELL.includes(r.action.kind) },
+  { t: "按计划", f: r => !BUY.includes(r.action.kind) && !SELL.includes(r.action.kind) && r.action.kind !== "ref" },
+  { t: "情绪参考", f: r => r.action.kind === "ref" },
+];
+
 function renderTable() {
-  const rows = DATA.rows.slice();
+  const rows = sortRows(filtered());
   const tbody = $("#tbody");
-  tbody.innerHTML = sortRows(rows).map(r => {
+  const groups = ACT_GROUPS.map(g => ({ ...g, rows: rows.filter(g.f) })).filter(g => g.rows.length);
+  const rowHTML = r => {
     const a = r.action, g = r.grade;
     const buyG = GRADE_ZH[g.buy] || "—", sellG = GRADE_ZH[g.sell] || "—";
     const ddCol = (r.dd_3y ?? 0) < -20 ? "var(--blue)" : (r.dd_3y ?? 0) < -5 ? "var(--sky)" : "inherit";
@@ -542,7 +561,12 @@ function renderTable() {
       <td><div class="${actClass(a.kind)}">${esc(actionLabel(a, r))}</div><div style="font-size:0.72rem;color:var(--ink3);margin-top:2px">${esc(actionHint(a))}</div></td>
       <td><span style="color:var(--ink2)">买 ${buyG}</span> <span style="color:var(--ink3)">/ 卖 ${sellG}</span></td>
     </tr>`;
-  }).join("") || `<tr><td colspan="7" class="empty">这个筛选下没有指数</td></tr>`;
+  };
+  // 只有一组时不堆标题；多组时标题就是扫码入口
+  tbody.innerHTML = groups.length
+    ? groups.map(g => (groups.length > 1 ? `<tr class="grow"><td colspan="7">${g.t}<span class="gn">${g.rows.length}</span></td></tr>` : "")
+        + g.rows.map(rowHTML).join("")).join("")
+    : `<tr><td colspan="7" class="empty">这个筛选下没有指数</td></tr>`;
 
   document.querySelectorAll("thead th").forEach(th => {
     const on = th.dataset.sort === sortKey;
@@ -551,7 +575,12 @@ function renderTable() {
   });
 }
 
+function syncSeg() {
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.f === filter)));
+}
+
 function render() {
+  syncSeg();
   if (isDesktop()) renderTable(); else renderCards();
 }
 
