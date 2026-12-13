@@ -170,7 +170,7 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:0.72rem;line-height:1.7}
   .big{font-size:36px}
   .seg{display:none}
   .cards{display:none}
-  .dtable{display:block}
+  .dtable{display:block;margin-top:16px}
   table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:0.845rem}
   thead th{position:sticky;top:0;background:var(--card);z-index:1;
     text-align:left;font-weight:600;font-size:0.72rem;color:var(--ink3);letter-spacing:.05em;
@@ -183,6 +183,7 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:0.72rem;line-height:1.7}
   tbody tr:last-child td{border-bottom:0}
   tbody tr.rowd{cursor:pointer;height:56px}
   tbody tr.rowd:hover{background:var(--s2)}
+  tbody tr.rowd:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
   .rowd .name{font-weight:600}
   .rowd .name small{display:block;font-weight:400;color:var(--ink3);font-size:0.72rem}
   .rowd td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -532,7 +533,7 @@ function renderTable() {
     const buyG = GRADE_ZH[g.buy] || "—", sellG = GRADE_ZH[g.sell] || "—";
     const ddCol = (r.dd_3y ?? 0) < -20 ? "var(--blue)" : (r.dd_3y ?? 0) < -5 ? "var(--sky)" : "inherit";
     const chgCol = r.chg5 === null || r.chg5 === undefined ? "inherit" : r.chg5 > 0 ? "var(--red)" : "var(--blue)";
-    return `<tr class="rowd" data-id="${esc(r.id)}">
+    return `<tr class="rowd" data-id="${esc(r.id)}" tabindex="0">
       <td class="name">${esc(r.name)}<small>${esc(r.region)} · ${esc(r.cur)}${r.note ? " · " + esc(r.note) : ""}</small></td>
       <td class="num"><span class="pill t-${r.bucket}">${BUCKET_ZH[r.bucket] || ""} ${f0(r.temp)}</span></td>
       <td class="num">${pct(r.bias200)}</td>
@@ -714,7 +715,12 @@ document.querySelector("thead").addEventListener("click", e => {
   if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
   renderTable();
 });
-window.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+window.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeSheet();
+  // 表格行是 div 拼不出来的语义，只能给 tr 补键盘入口：回车/空格等同点击
+  const row = e.target.closest && e.target.closest("tr.rowd");
+  if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openSheet(row.dataset.id); }
+});
 window.addEventListener("resize", () => { if (DATA) render(); });
 $("#refresh").addEventListener("click", async () => {
   $("#refresh").classList.add("spin");
@@ -740,7 +746,9 @@ function setupInstall() {
   if (standalone) return;
   // 浅色模式下浏览器自己画白状态栏，跟着色是系统行为，先说清楚，别让人以为是页面坏了
   const lightMode = matchMedia("(prefers-color-scheme: light)").matches;
-  if (lightMode && !deferredPrompt && !localStorage.getItem("light-hint")) {
+  // 只有手机/平板的浏览器才会画状态栏；桌面窗口没有这条白条，别拿它当安装理由
+  const hasStatusBar = window.innerWidth < 900;
+  if (lightMode && hasStatusBar && !deferredPrompt && !localStorage.getItem("light-hint")) {
     $("#installText").textContent = "顶上那条白条是浏览器的状态栏；装到桌面，或把系统切深色，才会和页面对齐";
     btn.textContent = "知道了";
     btn.onclick = () => { localStorage.setItem("light-hint", "1"); box.classList.add("hide"); };

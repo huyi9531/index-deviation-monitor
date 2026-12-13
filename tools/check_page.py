@@ -187,6 +187,23 @@ def run(browser, url, live):
     }""")
     check("7 桌面是七列表格、手机卡片隐藏", desk["cols"] == 7 and desk["rows"] == PAGE_ROWS and desk["cards"] == "none",
           f"{desk['cols']} 列 / {desk['rows']} 行（期望 {PAGE_ROWS}），卡片 display={desk['cards']}")
+
+    # 11. 桌面的行要能键盘到达：指针 1px 的输入里总有不用鼠标的人（终端里 review、手伤、读屏）
+    focusable = page.evaluate("""() => {
+      const tr = document.querySelector('#tbody tr.rowd');
+      return { tabIndex: tr ? tr.tabIndex : null };
+    }""")
+    opened = False
+    if focusable["tabIndex"] is not None and focusable["tabIndex"] >= 0:
+        page.evaluate("document.querySelector('#tbody tr.rowd').focus()")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(600)
+        opened = page.evaluate("!!document.querySelector('#sheet') && !document.querySelector('#sheet').hidden")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(250)
+    check("11 桌面行可键盘打开详情", focusable["tabIndex"] == 0 and opened,
+          f"tabIndex={focusable['tabIndex']}，回车后弹出={opened}")
+
     ctx.close()
 
     if live:
