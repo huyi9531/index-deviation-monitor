@@ -215,6 +215,17 @@ def run(browser, url, live):
     check("12 1440 首屏含全部要动手的行", view["total"] > 0 and view["inView"] == view["total"],
           f"{view['inView']}/{view['total']} 行在首屏内")
 
+    # 13. 字号档数：脱离尺子的第一个信号，是同屏一堆差 0.5px 的字号
+    fonts = page.evaluate("""() => {
+      const s = new Set();
+      document.querySelectorAll('body *').forEach(el => {
+        if (!el.textContent.trim() || !el.offsetParent) return;
+        s.add(getComputedStyle(el).fontSize);
+      });
+      return [...s].sort((a, b) => parseFloat(a) - parseFloat(b));
+    }""")
+    check("13 同屏字号档数 ≤7", len(fonts) <= 7, f"{len(fonts)} 档：{', '.join(fonts)}")
+
     ctx.close()
 
     if live:
