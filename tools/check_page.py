@@ -226,6 +226,21 @@ def run(browser, url, live):
     }""")
     check("13 同屏字号档数 ≤7", len(fonts) <= 7, f"{len(fonts)} 档：{', '.join(fonts)}")
 
+    # 14. 1440 打开详情时列表仍在，且面板不压在表格上——桌面读一只、比一只的前提
+    page.evaluate("document.querySelector('#tbody tr.rowd').click()")
+    page.wait_for_timeout(700)
+    geo = page.evaluate("""() => {
+      const t = document.querySelector('#tbl').getBoundingClientRect();
+      const p = document.querySelector('#sheet .panel').getBoundingClientRect();
+      return { tblRight: Math.round(t.right), tblW: Math.round(t.width),
+               panelLeft: Math.round(p.left), panelW: Math.round(p.width), panelH: Math.round(p.height) };
+    }""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("14 桌面详情与列表并排、互不遮挡",
+          geo["panelW"] >= 320 and geo["panelH"] >= 600 and geo["panelLeft"] >= geo["tblRight"] and geo["tblW"] >= 700,
+          f"表格宽 {geo['tblW']} 右缘 {geo['tblRight']}，面板 {geo['panelW']}×{geo['panelH']} 左缘 {geo['panelLeft']}")
+
     ctx.close()
 
     if live:

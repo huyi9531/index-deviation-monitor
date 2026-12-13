@@ -244,6 +244,26 @@ footer{margin:22px 0 40px;color:var(--ink3);font-size:var(--t6);line-height:1.7}
 .offline{margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--warm-bg);color:var(--warm);font-size:var(--t5)}
 .errbox{display:none;margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--red-bg);color:var(--red);font-size:var(--t5);line-height:1.6}
 .boot{margin:40px 0;padding:16px;border-radius:var(--r-card);background:var(--card);color:var(--ink2);font-size:var(--t4)}
+
+/* ---------- 桌面详情：常驻侧栏 ----------
+   50cm / 指针 / 一小时做很多次判断 → 读一只、比一只时列表不能消失。
+   小屏仍是底部弹层（<1200 归工具型），这里是 M3 的 standard side sheet：不遮挡主内容。 */
+@media (min-width:1200px){
+  body.has-detail{padding-right:436px}
+  /* 面板里已经有大号的买/卖评级，表格里这列先让位，宽度还给「当前动作」。
+     表头和数据格一起收（只隐藏 td 会留下一个空表头） */
+  body.has-detail .dtable tr > *:nth-child(7){display:none}
+  .sheet{inset:auto 0 0 auto;width:420px;height:100vh;align-items:stretch;
+    background:var(--bg);border-left:1px solid var(--line);
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+    animation:inRight .22s cubic-bezier(.32,.72,0,1)}
+  .sheet .panel{width:420px;max-width:420px;height:100vh;max-height:100vh;border-radius:0;
+    background:var(--bg);padding:18px 18px 16px;animation:none}
+  .sheet .panel .scroll-area{flex:1 1 auto;min-height:0}
+  .grab{display:none}
+  .foot{display:none}
+}
+@keyframes inRight{from{transform:translateX(24px);opacity:.5}to{transform:none;opacity:1}}
 </style>
 </head>
 <body>
@@ -668,8 +688,11 @@ async function openSheet(id) {
   const sheet = $("#sheet");
   $("#sheetTitle").textContent = row.name;
   $("#sheetBody").innerHTML = `<div class="skel"></div>`;
+  $("#sheetBody").scrollTop = 0;
   sheet.hidden = false;
-  document.body.style.overflow = "hidden";
+  document.body.classList.add("has-detail");
+  // 侧栏不是模态：桌面上列表还要能滚、能点下一只；手机上才锁背景
+  if (!isDesktop()) document.body.style.overflow = "hidden";
   try {
     const d = await getDetail(id);
     if (currentId !== id) return;
@@ -683,6 +706,7 @@ function rowHTMLMeta(row) {
 }
 function closeSheet() {
   $("#sheet").hidden = true;
+  document.body.classList.remove("has-detail");
   document.body.style.overflow = "";
   currentId = null;
 }
