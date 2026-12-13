@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -17,7 +17,7 @@
 <link rel="icon" href="/icons/icon-192.png" sizes="192x192">
 <link rel="icon" href="/icons/icon-512.png" sizes="512x512">
 <style>
-/* ---------- tokens：A 系统深色（默认） ---------- */
+/* ---------- tokens：只做深色 ---------- */
 :root{
   color-scheme: dark;
   --bg:#000; --card:#1C1C1E; --s2:#2C2C2E; --s3:#3A3A3C;
@@ -46,25 +46,9 @@
   --t5:0.75rem; --lh5:1.333;
   --t6:0.6875rem; --lh6:1.182;
 }
-[data-theme="light"]{
-  --bg:#F2F2F7; --card:#fff; --s2:#F1F2F4; --s3:#E5E6EA;
-  --ink:#12141A; --ink2:#5B6070; --ink3:#7C8290;
-  --line:rgba(60,60,67,.14); --line2:rgba(60,60,67,.08);
-  --blue:#2563EB; --blue-bg:#EAF1FD;
-  --sky:#0B86C9; --sky-bg:#E8F6FE;
-  --pale:#4B93B8; --pale-bg:#EFF8FC;
-  --gray:#6B7280; --gray-bg:#F1F2F4;
-  --warm:#A96508; --warm-bg:#FFF6E6;
-  --hot:#C2410C; --hot-bg:#FFF0E7;
-  --red:#C62828; --red-bg:#FDEDEC;
-  --green:#0E7A46; --green-bg:#E9F7EF;
-  --seg:#EBECF0; --seg-on:#fff;
-  --grabber:#C9CCD3;
-  --shadow:0 1px 2px rgba(16,18,22,.06);
-}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;background:#000}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{
   margin:0;background:var(--bg);color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Segoe UI","Microsoft YaHei",sans-serif;
